@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Containers Mind Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a radial map (center + topic nodes on a circle, SVG lines behind),
+   and a detail panel under it. Below 640px the map becomes a simple wrapped list. */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --ink: #16212b; --muted: #5b6875; --line: #c9d2da;
+  --accent: #1f6f8b; --accent-soft: #e2eff4; --sugg: #7a5a12; --sugg-soft: #f6efdc;
+  --ok: #2d7a46; --ok-soft: #e3f1e7;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10161c; --surface: #18212a; --ink: #e4eaef; --muted: #96a4b1; --line: #33424f;
+    --accent: #5cb3d1; --accent-soft: #17303b; --sugg: #e0b95c; --sugg-soft: #33290f;
+    --ok: #6cc28a; --ok-soft: #183222; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10161c; --surface: #18212a; --ink: #e4eaef; --muted: #96a4b1; --line: #33424f;
+  --accent: #5cb3d1; --accent-soft: #17303b; --sugg: #e0b95c; --sugg-soft: #33290f;
+  --ok: #6cc28a; --ok-soft: #183222; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 32px 64px; display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--font-display); line-height: 1.2; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); }
+h2 { font-size: 1.4rem; }
+h3 { font-size: 1rem; margin-top: 6px; }
+p { margin: 0; max-width: 70ch; }
+.eyebrow { font: 600 0.75rem/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+header { display: grid; gap: 10px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.85rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--accent); background: var(--surface); }
+.sw.sugg { border-style: dashed; border-color: var(--sugg); }
+
+/* Map */
+.map { position: relative; width: 100%; max-width: 760px; aspect-ratio: 1 / 0.82; margin: 0 auto; }
+.map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map line { stroke: var(--line); stroke-width: 0.35; }
+.map line.on { stroke: var(--accent); stroke-width: 0.6; }
+.node {
+  position: absolute; transform: translate(-50%, -50%);
+  font: 600 0.82rem/1.25 var(--font-display); color: var(--ink);
+  background: var(--surface); border: 1.5px solid var(--accent); border-radius: 10px;
+  padding: 9px 12px; cursor: pointer; text-align: center; max-width: 140px;
+  display: grid; gap: 4px; justify-items: center;
+}
+.node.sugg { border-style: dashed; border-color: var(--sugg); }
+.node:hover { background: var(--accent-soft); }
+.node.sugg:hover { background: var(--sugg-soft); }
+.node[aria-pressed="true"] { background: var(--accent); color: var(--surface); border-style: solid; border-color: var(--accent); }
+.node .st { font: 500 0.66rem/1 var(--font-mono); color: var(--muted); }
+.node[aria-pressed="true"] .st { color: var(--surface); }
+.center {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  background: var(--ink); color: var(--bg); border-radius: 999px; padding: 18px 22px;
+  font: 700 1rem/1.2 var(--font-display); text-align: center; width: 150px;
+}
+
+/* Detail panel */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 22px; display: grid; gap: 14px; min-width: 0; }
+.panel ul { margin: 0; padding-left: 20px; display: grid; gap: 5px; }
+.panel .tag { font: 600 0.72rem/1 var(--font-mono); padding: 5px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); justify-self: start; }
+.panel .tag.sugg { background: var(--sugg-soft); color: var(--sugg); }
+pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font: 0.8rem/1.6 var(--font-mono); color: var(--ink); }
+pre .c { color: var(--muted); }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 0.7rem/1.2 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+.ok { color: var(--ok); font-weight: 600; }
+footer { font-size: 0.85rem; color: var(--muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .map { aspect-ratio: auto; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .map svg { display: none; }
+  .center { position: static; transform: none; width: 100%; border-radius: 10px; }
+  .node { position: static; transform: none; max-width: none; flex: 1 1 140px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">rideops · lesson 01 · K0 containers</div>
+  <h1>Containers and Docker, on one map</h1>
+  <p class="muted">Click a topic to open it below. Solid nodes are the three you asked for; dashed nodes are topics I suggest you were missing. Each node says where it shows up in the RideOps build.</p>
+  <div class="legend">
+    <span><i class="sw"></i> your topics</span>
+    <span><i class="sw sugg"></i> suggested topics</span>
+  </div>
+</header>
+
+<div class="map" id="map">
+  <svg viewBox="0 0 100 82" preserveAspectRatio="none" aria-hidden="true" id="lines"></svg>
+  <div class="center">Containers &amp; Docker</div>
+</div>
+
+<section class="panel" id="panel" aria-live="polite"></section>
+
+<footer>Program: <a href="../program.html">program.html</a> · Phase log: <a href="../phase-K0-containers.md">phase-K0-containers.md</a></footer>
+
+</div>
+<script>
+// Each topic: id, label, where it appears in RideOps, whether it's a suggestion, and its detail content.
+var TOPICS = [
+{ id: "commands", label: "Docker commands", where: "K0.1–K0.3", sugg: false, html: `
+<h2>Docker commands cheat sheet</h2>
+<p>The commands you'll use every day, grouped by what you're doing.</p>
+<h3>Images</h3>
+<pre><span class="c"># Download an image (always pin a version tag)</span>
+docker pull nginx:1.27
+<span class="c"># List the images on this machine</span>
+docker images
+<span class="c"># Build an image from ./Dockerfile; "." is the build context</span>
+docker build -t rides-api:v1 .
+<span class="c"># Build from another Dockerfile</span>
+docker build -f Dockerfile.naive -t rides-api:naive .
+<span class="c"># Show an image's layers, their size and the instruction that made each</span>
+docker history rides-api:v1
+<span class="c"># Delete an image</span>
+docker rmi rides-api:naive</pre>
+<h3>Containers</h3>
+<pre><span class="c"># Run in the background, named, VM port 8080 → container port 80</span>
+docker run -d --name web -p 8080:80 nginx:1.27
+<span class="c"># Run a throwaway shell: interactive, deleted on exit</span>
+docker run --rm -it alpine:3.20 sh
+<span class="c"># Running containers / all containers, stopped ones included</span>
+docker ps
+docker ps -a
+<span class="c"># Stop (SIGTERM, then SIGKILL after 10 s) and start again</span>
+docker stop web
+docker start web
+<span class="c"># Delete; -f stops it first</span>
+docker rm -f web</pre>
+<h3>Look inside and debug</h3>
+<pre><span class="c"># Follow the app's output (stdout/stderr)</span>
+docker logs -f web
+<span class="c"># Open a shell inside a running container</span>
+docker exec -it web sh
+<span class="c"># Full JSON details; -f picks one value</span>
+docker inspect -f '{{.State.Pid}}' web
+<span class="c"># Processes in the container, as seen from the host</span>
+docker top web
+<span class="c"># Live CPU / memory / network per container</span>
+docker stats
+<span class="c"># Port mappings (printed container → host!)</span>
+docker port web</pre>
+<h3>Registries</h3>
+<pre><span class="c"># Log in to a registry (GitHub's here)</span>
+docker login ghcr.io
+<span class="c"># Give a local image its full registry name</span>
+docker tag rides-api:v1 ghcr.io/amine2000s/rides-api:v1
+<span class="c"># Upload it</span>
+docker push ghcr.io/amine2000s/rides-api:v1</pre>
+<h3>Cleanup</h3>
+<pre><span class="c"># What is using disk: images, containers, volumes, build cache</span>
+docker system df
+<span class="c"># Delete stopped containers / unused images</span>
+docker container prune
+docker image prune
+<span class="c"># Delete everything unused (asks first). Add --volumes to include volumes: careful, that's data</span>
+docker system prune</pre>` },
+
+{ id: "runtimes", label: "Runtimes beyond Docker", where: "K1 (k3s uses containerd)", sugg: false, html: `
+<h2>Container runtimes and tools beyond Docker</h2>
+<p>"Docker" is really a stack of layers. Each layer has alternatives, and Kubernetes doesn't use Docker at all: it talks to containerd or CRI-O directly.</p>
+<pre>docker CLI ─► dockerd ─► containerd ─► containerd-shim ─► runc ─► your process
+(you type)    (Docker     (runtime that   (one per            (creates namespaces
+               daemon)     manages images  container, you      + cgroups, then
+                           and containers) saw it in ps)       starts the process)</pre>
+<div class="tbl"><table>
+<thead><tr><th>Layer</th><th>Tool</th><th>Who uses it</th></tr></thead>
+<tbody>
+<tr><td>Engine / CLI</td><td><strong>Docker Engine</strong></td><td>Developer laptops, CI, single servers. The most common way people build images</td></tr>
+<tr><td></td><td><strong>Podman</strong></td><td>Red Hat / Fedora. No daemon, rootless by default, Docker-compatible commands (<code>alias docker=podman</code>)</td></tr>
+<tr><td></td><td>nerdctl</td><td>Docker-style commands talking straight to containerd</td></tr>
+<tr><td></td><td>Buildah, Kaniko</td><td>Build images without a Docker daemon (Kaniko: inside Kubernetes CI)</td></tr>
+<tr><td>Runtime (Kubernetes CRI)</td><td><strong>containerd</strong></td><td><strong>The most used.</strong> Docker, k3s, AKS, GKE and EKS all run it</td></tr>
+<tr><td></td><td>CRI-O</td><td>OpenShift and other Red Hat platforms. Built only for Kubernetes</td></tr>
+<tr><td>Low-level (OCI)</td><td><strong>runc</strong></td><td>The default almost everywhere</td></tr>
+<tr><td></td><td>crun</td><td>A faster runc rewritten in C; Podman's default on Fedora</td></tr>
+<tr><td></td><td>gVisor (runsc), Kata Containers</td><td>Extra isolation for untrusted code: a sandboxed kernel (gVisor) or a tiny VM per container (Kata)</td></tr>
+</tbody></table></div>
+<ul>
+<li><strong>OCI</strong> (Open Container Initiative) standardizes the image format and the runtime. That's why an image built with Docker runs on containerd, CRI-O or Podman unchanged.</li>
+<li><strong>CRI</strong> is the interface Kubernetes uses to talk to a runtime. Kubernetes dropped its built-in Docker support (dockershim) in v1.24 (2022) and talks to containerd directly.</li>
+<li>In K1 you'll use <code>crictl</code> (the CRI command-line tool) on the k3s nodes: same ideas as <code>docker ps</code>, different tool.</li>
+</ul>` },
+
+{ id: "dockerfiles", label: "Dockerfiles: naive → production", where: "K0.3 ← you are here", sugg: false, html: `
+<h2>Dockerfiles: from naive to production-ready</h2>
+<p>A ladder. Each step fixes one problem of the naive file. ✅ = already in <code>services/rides-api/Dockerfile</code>.</p>
+<div class="tbl"><table>
+<thead><tr><th>#</th><th>Practice</th><th>Problem it fixes</th><th>rides-api</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Pin the base image version (or its <code>@sha256</code> digest)</td><td><code>latest</code> changes under you; builds stop being repeatable</td><td class="ok">✅</td></tr>
+<tr><td>2</td><td><code>.dockerignore</code></td><td>Sending <code>node_modules</code>, <code>.git</code>, secrets into the build</td><td class="ok">✅</td></tr>
+<tr><td>3</td><td>Small base: <code>alpine</code>, <code>slim</code> or distroless</td><td>A 1 GB image full of compilers and tools nobody runs</td><td class="ok">✅</td></tr>
+<tr><td>4</td><td>Copy dependency files first, code last</td><td>Every code change re-installs all dependencies (no cache)</td><td class="ok">✅</td></tr>
+<tr><td>5</td><td>Lock file + <code>npm ci</code> (<code>pip install -r</code> with pinned versions in Python)</td><td>Different dependency versions on every build</td><td class="ok">✅</td></tr>
+<tr><td>6</td><td>Multi-stage build</td><td>Build tools (TypeScript, compilers) shipped to production</td><td class="ok">✅</td></tr>
+<tr><td>7</td><td>Non-root <code>USER</code></td><td>The app runs as root; a break-in is root to the kernel</td><td class="ok">✅</td></tr>
+<tr><td>8</td><td>Exec-form <code>CMD ["node", …]</code>, app = PID 1, handles SIGTERM</td><td><code>docker stop</code> / Kubernetes can't stop the app cleanly</td><td class="ok">✅</td></tr>
+<tr><td>9</td><td>Config from environment variables (<code>PORT</code>)</td><td>A rebuild for every environment</td><td class="ok">✅</td></tr>
+<tr><td>10</td><td>No secrets in the image (no <code>ENV PASSWORD=</code>, no copied <code>.env</code>)</td><td>Anyone who pulls the image can read them in its layers</td><td class="ok">✅</td></tr>
+<tr><td>11</td><td>Health check (<code>HEALTHCHECK</code> for Docker, probes in Kubernetes)</td><td>"Running" but not actually working</td><td>K3 (probes)</td></tr>
+<tr><td>12</td><td>OCI labels (source repo, version)</td><td>Can't tell where an image came from</td><td>K6</td></tr>
+<tr><td>13</td><td>Scan the image (Trivy) and build it in CI</td><td>Known vulnerabilities shipped unnoticed</td><td>K6</td></tr>
+</tbody></table></div>
+<h3>The shape of a production Dockerfile</h3>
+<pre>FROM node:22.11.0-alpine AS build      <span class="c"># 1, 3: pinned, small</span>
+WORKDIR /app
+COPY package.json package-lock.json ./ <span class="c"># 4: dependencies first</span>
+RUN npm ci                             <span class="c"># 5: exact versions</span>
+COPY src ./src
+RUN npm run build
+
+FROM node:22.11.0-alpine               <span class="c"># 6: fresh, clean stage</span>
+WORKDIR /app
+COPY --from=build /app/dist ./dist     <span class="c"># 6: only the result</span>
+USER node                              <span class="c"># 7: not root</span>
+CMD ["node", "dist/server.js"]         <span class="c"># 8: node is PID 1</span></pre>` },
+
+{ id: "hood", label: "Under the hood", where: "K0.2 ✓ done", sugg: true, html: `
+<h2>Under the hood: what a container really is</h2>
+<p>You did this in K0.2. A container is an ordinary Linux process with three things around it:</p>
+<ul>
+<li><strong>Namespaces</strong> = what it can see: <code>pid</code> (its own process list), <code>net</code> (its own network), <code>mnt</code> (its own files), <code>uts</code> (hostname), <code>ipc</code>, <code>cgroup</code>, <code>time</code>, and <code>user</code> (shared with the host by default, which is why UID 101 showed up as <code>messagebus</code>).</li>
+<li><strong>cgroups</strong> = how much it can use: CPU, memory, number of processes. <code>docker run --memory 256m</code> and Kubernetes <code>limits</code> become cgroup settings.</li>
+<li><strong>Layered filesystem (overlayfs)</strong> = the image's read-only layers stacked, plus one thin writable layer per container. Delete the container, and that writable layer is gone.</li>
+</ul>
+<pre><span class="c"># Host PID of the container's main process</span>
+docker inspect -f '{{.State.Pid}}' web
+<span class="c"># Its namespaces</span>
+sudo lsns -p &lt;PID&gt;
+<span class="c"># Its cgroup</span>
+cat /proc/&lt;PID&gt;/cgroup
+<span class="c"># The overlay mount: lowerdir = image layers, upperdir = writable layer</span>
+docker inspect -f '{{.GraphDriver.Data}}' web</pre>` },
+
+{ id: "images", label: "Images & registries", where: "K2 (push to GHCR), K7 (ACR)", sugg: true, html: `
+<h2>Images, layers and registries</h2>
+<ul>
+<li><strong>Image</strong> = read-only layers + a config (command, user, env). <strong>Container</strong> = an image + one writable layer + a running process.</li>
+<li><strong>Full image name:</strong> <code>registry/namespace/repository:tag</code>, for example <code>ghcr.io/amine2000s/rides-api:v1</code>. With no registry, Docker assumes Docker Hub (<code>docker.io/library/nginx</code>).</li>
+<li><strong>Tag vs digest:</strong> a tag (<code>v1</code>) is a movable label. A digest (<code>@sha256:…</code>) names exact content and can never change. Production deploys often pin digests.</li>
+<li><strong>Layers are shared:</strong> two images on the same base store that base once, and a push or pull only sends the layers the other side doesn't already have.</li>
+<li><strong>Registries:</strong> Docker Hub (has pull rate limits), GHCR (GitHub), <strong>ACR</strong> (Azure), Artifact Registry (GCP), Harbor (self-hosted).</li>
+<li><strong>Multi-arch images:</strong> one tag holding both amd64 and arm64 builds (<code>docker buildx build --platform …</code>).</li>
+</ul>
+<pre><span class="c"># Layers of an image and their sizes</span>
+docker history rides-api:v1
+<span class="c"># The digest of an image you pulled</span>
+docker images --digests</pre>` },
+
+{ id: "network", label: "Networking", where: "K0.5 (Compose), K2 (Services)", sugg: true, html: `
+<h2>Container networking</h2>
+<div class="tbl"><table>
+<thead><tr><th>Network</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>bridge</code> (default)</td><td>Private network on the host (<code>docker0</code>, 172.17.0.0/16). Containers get an IP; outside access needs <code>-p</code></td></tr>
+<tr><td>User-defined bridge</td><td><code>docker network create rideops</code>. Same, plus <strong>DNS by container name</strong>: <code>rides-api</code> can reach <code>postgres</code> by name. Compose creates one automatically</td></tr>
+<tr><td><code>host</code></td><td>No network namespace: the container uses the host's network directly (no <code>-p</code> needed or possible)</td></tr>
+<tr><td><code>none</code></td><td>No network at all</td></tr>
+</tbody></table></div>
+<ul>
+<li><code>-p HOST:CONTAINER</code> = an iptables DNAT rule from the host port to the container's IP and port.</li>
+<li>Inside a container, <code>localhost</code> is the <strong>container itself</strong>, not the VM. The most common beginner trap.</li>
+<li>Kubernetes: every Pod gets its own IP; a <strong>Service</strong> gives a stable name and IP in front of changing Pods.</li>
+</ul>
+<pre><span class="c"># List networks</span>
+docker network ls
+<span class="c"># Which containers are on the default bridge, with their IPs</span>
+docker network inspect bridge</pre>` },
+
+{ id: "storage", label: "Storage & volumes", where: "K0.5 (Postgres), K3 (PVCs)", sugg: true, html: `
+<h2>Storage: where data survives</h2>
+<p>A container's writable layer is deleted with the container. Anything that must survive goes somewhere else:</p>
+<div class="tbl"><table>
+<thead><tr><th>Type</th><th>Where the data lives</th><th>Use it for</th></tr></thead>
+<tbody>
+<tr><td><strong>Volume</strong></td><td>Managed by Docker under <code>/var/lib/docker/volumes/</code></td><td>Databases, app data. The default choice</td></tr>
+<tr><td><strong>Bind mount</strong></td><td>Any host folder you name (<code>-v "$PWD":/app</code>)</td><td>Development, sharing files with the host (you used one to create package-lock.json)</td></tr>
+<tr><td><code>tmpfs</code></td><td>RAM only</td><td>Temporary or sensitive files</td></tr>
+</tbody></table></div>
+<pre><span class="c"># A named volume for Postgres data: survives docker rm</span>
+docker run -d --name pg -v pgdata:/var/lib/postgresql/data postgres:16
+<span class="c"># List volumes</span>
+docker volume ls</pre>
+<p>Kubernetes version: <strong>PersistentVolume</strong> + <strong>PersistentVolumeClaim</strong>.</p>` },
+
+{ id: "compose", label: "Docker Compose", where: "K0.5", sugg: true, html: `
+<h2>Docker Compose: several containers as one app</h2>
+<p>One YAML file describes every container, their networks and volumes. One command starts the whole thing. In K0.5 it runs RideOps: 3 services + Postgres + Redis.</p>
+<pre>services:
+  rides-api:
+    build: ./services/rides-api
+    ports: ["3000:3000"]          <span class="c"># HOST:CONTAINER, as with -p</span>
+    environment:
+      DATABASE_URL: postgres://rideops@postgres:5432/rideops
+    depends_on:
+      postgres: { condition: service_healthy }
+  postgres:
+    image: postgres:16
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+volumes:
+  pgdata: {}</pre>
+<pre><span class="c"># Start everything in the background (builds images if needed)</span>
+docker compose up -d
+<span class="c"># Status and logs of all services</span>
+docker compose ps
+docker compose logs -f
+<span class="c"># Stop and remove containers + network (add -v to also delete volumes = data)</span>
+docker compose down</pre>
+<p class="muted">Compose is great on one machine. Across many machines, that's Kubernetes' job: Compose services become Deployments + Services.</p>` },
+
+{ id: "security", label: "Security", where: "K0.3, K3, K6", sugg: true, html: `
+<h2>Container security basics</h2>
+<ul>
+<li><strong>Don't run as root</strong> (<code>USER</code> in the Dockerfile). You saw why: UID 0 inside is UID 0 to the kernel.</li>
+<li><strong>The <code>docker</code> group is root-equivalent.</strong> Anyone in it can start a container that mounts <code>/</code> and edit anything on the host. Your user <code>server</code> is in it: fine on a lab VM, a real decision on a shared server.</li>
+<li><strong>Never <code>--privileged</code></strong> unless you really know why: it switches off most isolation.</li>
+<li><strong>Drop what you don't need:</strong> <code>--cap-drop ALL</code>, <code>--read-only</code> root filesystem, <code>--security-opt no-new-privileges</code>.</li>
+<li><strong>No secrets in images:</strong> pass them at run time (env vars, mounted files, Kubernetes Secrets, Key Vault).</li>
+<li><strong>Scan images:</strong> <code>trivy image rides-api:v1</code> lists known vulnerabilities in the OS packages and libraries.</li>
+<li><strong>Rootless Docker / Podman:</strong> run the whole engine without root, using user namespaces.</li>
+</ul>` },
+
+{ id: "debug", label: "Debugging & exit codes", where: "K0.2 ✓, K8 game days", sugg: true, html: `
+<h2>Debugging containers</h2>
+<p>A method: <strong>is it running? → what did it say? → what does it look like inside? → what did Docker record?</strong></p>
+<pre><span class="c"># 1. Is it running, or did it exit? With which code?</span>
+docker ps -a
+<span class="c"># 2. What did the app print before dying?</span>
+docker logs --tail 50 &lt;name&gt;
+<span class="c"># 3. Look around inside (if it's still running)</span>
+docker exec -it &lt;name&gt; sh
+<span class="c"># 4. Docker's record: state, exit code, OOMKilled, restart count</span>
+docker inspect -f '{{json .State}}' &lt;name&gt;
+<span class="c"># Live events: starts, dies, OOMs</span>
+docker events</pre>
+<div class="tbl"><table>
+<thead><tr><th>Exit code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>Clean exit (you saw it after <code>kill</code> = SIGTERM handled)</td></tr>
+<tr><td>1</td><td>The app itself failed (an error, an exception)</td></tr>
+<tr><td>125</td><td><code>docker run</code> itself failed (bad option)</td></tr>
+<tr><td>126 / 127</td><td>Command not executable / not found (wrong <code>CMD</code>)</td></tr>
+<tr><td>137</td><td>128 + 9: SIGKILL. Killed by force, very often <strong>out of memory (OOMKilled)</strong></td></tr>
+<tr><td>143</td><td>128 + 15: SIGTERM, and the app didn't handle it</td></tr>
+</tbody></table></div>
+<p>The same codes show up in Kubernetes as a Pod's "Last State: Terminated, Exit Code".</p>` }
+];
+
+var map = document.getElementById("map");
+var svg = document.getElementById("lines");
+var panel = document.getElementById("panel");
+var buttons = {};
+
+// Place topic nodes on an ellipse around the center; lines go from the center to each node.
+TOPICS.forEach(function (t, i) {
+  var angle = -Math.PI / 2 + (2 * Math.PI * i) / TOPICS.length;
+  var x = 50 + 39 * Math.cos(angle);
+  var y = 41 + 33 * Math.sin(angle);
+
+  var line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+  line.setAttribute("x1", 50); line.setAttribute("y1", 41);
+  line.setAttribute("x2", x); line.setAttribute("y2", y);
+  if (t.sugg) line.setAttribute("stroke-dasharray", "1.2 1");
+  line.id = "line-" + t.id;
+  svg.appendChild(line);
+
+  var b = document.createElement("button");
+  b.type = "button";
+  b.className = "node" + (t.sugg ? " sugg" : "");
+  b.style.left = x + "%";
+  b.style.top = (y / 82 * 100) + "%";
+  b.setAttribute("aria-pressed", "false");
+  b.innerHTML = t.label + '<span class="st">' + t.where + "</span>";
+  b.addEventListener("click", function () { show(t.id); });
+  map.appendChild(b);
+  buttons[t.id] = b;
+});
+
+function show(id) {
+  var t = TOPICS.filter(function (x) { return x.id === id; })[0];
+  Object.keys(buttons).forEach(function (k) {
+    buttons[k].setAttribute("aria-pressed", k === id ? "true" : "false");
+    document.getElementById("line-" + k).classList.toggle("on", k === id);
+  });
+  panel.innerHTML = '<span class="tag' + (t.sugg ? " sugg" : "") + '">' +
+    (t.sugg ? "suggested topic" : "your topic") + " · " + t.where + "</span>" + t.html;
+  try { localStorage.setItem("mindmap-topic", id); } catch (e) {}
+}
+
+var start = "dockerfiles";
+try { var saved = localStorage.getItem("mindmap-topic"); if (saved && buttons[saved]) start = saved; } catch (e) {}
+show(start);
+</script>
+</body>
+</html>

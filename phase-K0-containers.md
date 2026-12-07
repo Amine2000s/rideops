@@ -2,12 +2,12 @@
 
 **Goal:** all of RideOps runs in containers on one VM (`k8s-dev`).
 **Status:** 🟡 In progress
-Program: [program.html](program.html) · Lesson: [00 – Kubernetes big picture](lessons/00-kubernetes-big-picture.html)
+Program: [program.html](program.html) · Lessons: [00 – Kubernetes big picture](lessons/00-kubernetes-big-picture.html), [01 – Containers mind map](lessons/01-containers-mindmap.html)
 
 ## Checklist
 - [x] K0.1 – VM `k8s-dev` (10.10.0.69, 2 CPU, up to 2 GB) + Docker from Docker's apt repo, `hello-world` OK (2026-12-01)
 - [x] K0.2 – Nginx in a container; find it as a Linux process; namespaces; kill it from the host (2026-12-05)
-- [ ] K0.3 – Dockerfile for `rides-api` (multi-stage, non-root, small)
+- [x] K0.3 – Dockerfile for `rides-api` (multi-stage, non-root, small) (2026-12-07) — lock file push from k8s-dev pending
 - [ ] K0.4 – `dispatch` + `driver-location` images
 - [ ] K0.5 – Everything + Postgres + Redis with Docker Compose
 
@@ -110,3 +110,40 @@ Read only the end of each line: `net -> 'net:[4026532164]'` = type + ID. Same ID
 ### `df` vs `du`
 - `df -h [path]` = how full is the **filesystem** (`-T` adds the type). `/proc` shows 0: it's not on disk.
 - `du -sh <folder>` = how big is this **folder**. Disk full: `df` finds the disk, `du` finds the culprit.
+
+---
+
+## K0.3 – rides-api: naive vs production Dockerfile ✅ (2026-12-07)
+
+**Setup:** git + a **deploy key** on `k8s-dev` (SSH key valid for the `rideops` repo only, write access), repo cloned to `~/rideops` with `core.sshCommand` pointing at that key. Workflow: code on Windows → `git push` → `git pull` on k8s-dev → `docker build`.
+`package-lock.json` generated without installing Node, in a throwaway container with a bind mount:
+`docker run --rm -v "$PWD":/app -w /app --user $(id -u):$(id -g) -e HOME=/tmp node:22.11.0-alpine npm install --package-lock-only`
+
+### Results
+| | `rides-api:naive` (`Dockerfile.naive`) | `rides-api:v1` (`Dockerfile`) |
+|---|---|---|
+| Base | `node:22.11.0` (Debian, full) | `node:22.11.0-alpine`, multi-stage |
+| Content size (compressed, what a node downloads) | **417 MB** | **54.3 MB** (≈ 7.7× smaller) |
+| Disk usage (unpacked) | **1.67 GB** | **221 MB** |
+| `/health` uid | **0 (root)** | **1000 (`node`)** — shows as `server` on the VM (same UID) |
+| Processes (`docker top`) | 3: `npm start` (PID 1) → `sh -c node …` → `node` | 1: `node` (PID 1) |
+| `time docker stop` | 0.67 s | 0.17 s |
+| App logged "shutting down"? | ❌ no | ✅ yes |
+| Exit code | **1** (`npm error signal SIGTERM`) | **0** |
+
+### What it showed
+- **Build output:** one step per Dockerfile instruction; the base image arrives as 8 layers (`sha256:…`), the tag resolves to a digest (`@sha256:…`); build context only 5.53 kB thanks to `.dockerignore`.
+- **Naive stop was fast but NOT clean:** npm (PID 1) got SIGTERM, the `sh` in between died, npm exited with an error (exit 1), and when PID 1 exits the kernel kills everything left in the container. `node` never ran its SIGTERM handler → in-flight requests would be cut, and monitoring/Kubernetes would see a failure (exit 1).
+- **v1:** SIGTERM reached `node` directly → handler ran ("shutting down") → exit 0.
+- `docker logs x | tail -2` only trims **stdout**: the container's **stderr** (npm's error lines) bypasses the pipe. Use `docker logs x 2>&1 | tail -2` to trim both.
+- Logs are in UTC (`Z`), `docker top` shows VM local time (UTC+1).
+
+### Signals (reference)
+| Signal | # | Meaning | Catchable |
+|---|---|---|---|
+| SIGTERM | 15 | Please stop (`kill`, `docker stop`, Kubernetes) | yes |
+| SIGINT | 2 | Ctrl+C | yes |
+| SIGKILL | 9 | Die now | no |
+- Exit code after dying from a signal = 128 + number: **143** (SIGTERM), **137** (SIGKILL / OOM).
+- `docker stop`: SIGTERM, wait 10 s, SIGKILL. Kubernetes: same, 30 s by default.
+- **PID 1 trap:** the kernel ignores signals sent to PID 1 unless the program installed a handler → 10 s hang then 137. Fix: handle SIGTERM in the app, or `docker run --init` (tini as PID 1).
