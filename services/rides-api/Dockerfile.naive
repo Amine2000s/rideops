@@ -1,0 +1,23 @@
+# NAIVE Dockerfile: it works, but it is big, slow to rebuild and runs as root.
+# We build it first on purpose, measure it, then compare with ./Dockerfile.
+
+# Base image: full Debian + Node.js 22 + compilers and tools (~1 GB)
+FROM node:22.11.0
+
+# Every following command runs in /app inside the image (created if missing)
+WORKDIR /app
+
+# Copy EVERYTHING from the build context into the image
+COPY . .
+
+# Install all dependencies, including build-only ones like TypeScript
+RUN npm install
+
+# Compile TypeScript (src/*.ts) to JavaScript (dist/*.js)
+RUN npm run build
+
+# Documentation only: the app listens on 3000 (publishing still needs -p)
+EXPOSE 3000
+
+# Start command. npm stays as PID 1 and starts node as a child
+CMD ["npm", "start"]

@@ -1,0 +1,6 @@
+# Files Docker must NOT send to the build (the "build context")
+node_modules
+dist
+Dockerfile*
+.dockerignore
+*.md
