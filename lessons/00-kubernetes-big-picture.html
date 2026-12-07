@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kubernetes Big Picture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a single reading column (lesson), with wide figures for diagrams and tables. */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --ink: #16212b; --muted: #5b6875; --line: #d6dde3;
+  --accent: #1f6f8b; --accent-soft: #e2eff4; --break: #b5531c; --break-soft: #f8e9df;
+  --ok: #2d7a46; --ok-soft: #e3f1e7;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10161c; --surface: #18212a; --ink: #e4eaef; --muted: #96a4b1; --line: #2a3742;
+    --accent: #5cb3d1; --accent-soft: #17303b; --break: #e48a55; --break-soft: #3a2519;
+    --ok: #6cc28a; --ok-soft: #183222; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10161c; --surface: #18212a; --ink: #e4eaef; --muted: #96a4b1; --line: #2a3742;
+  --accent: #5cb3d1; --accent-soft: #17303b; --break: #e48a55; --break-soft: #3a2519;
+  --ok: #6cc28a; --ok-soft: #183222; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 860px; margin: 0 auto; padding-block: 40px 80px; display: grid; gap: 48px; }
+h1, h2, h3 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 2.7rem); letter-spacing: -0.02em; }
+h2 { font-size: 1.5rem; }
+h3 { font-size: 1.08rem; }
+p { margin: 0; max-width: 68ch; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+.eyebrow { font: 600 0.75rem/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+.muted { color: var(--muted); }
+section { display: grid; gap: 16px; min-width: 0; }
+header { display: grid; gap: 14px; }
+.lede { font-size: 1.12rem; color: var(--muted); }
+.toc { display: flex; flex-wrap: wrap; gap: 8px; }
+.toc a { font: 500 0.8rem/1 var(--font-mono); padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.toc a:hover { border-color: var(--accent); }
+
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 0.72rem/1.2 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+td strong { color: var(--accent); }
+
+.callout { border-radius: 10px; padding: 16px 18px; display: grid; gap: 6px; }
+.callout h3 { font-size: 0.78rem; font-family: var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
+.callout.key { background: var(--accent-soft); } .callout.key h3 { color: var(--accent); }
+.callout.hood { background: var(--ok-soft); } .callout.hood h3 { color: var(--ok); }
+.callout.warn { background: var(--break-soft); } .callout.warn h3 { color: var(--break); }
+
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; overflow-x: auto; }
+figcaption { font-size: 0.85rem; color: var(--muted); margin-top: 10px; }
+svg text { font-family: var(--font-mono); }
+.s-box { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+.s-hot { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.s-frame { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.s-t { fill: var(--ink); font-size: 13px; }
+.s-m { fill: var(--muted); font-size: 11px; }
+.s-a { fill: var(--accent); font-size: 12px; font-weight: 600; }
+.s-line { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.s-head { fill: var(--muted); }
+
+.loop { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.loop div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 4px; }
+.loop .n { font: 700 0.78rem/1 var(--font-mono); color: var(--accent); }
+
+ul.plain { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 68ch; }
+.next { background: var(--surface); border: 1.5px solid var(--accent); border-radius: 10px; padding: 18px 20px; display: grid; gap: 8px; }
+footer { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 18px; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 700px) { .loop { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">rideops · lesson 00 · 2026-11-30</div>
+  <h1>Kubernetes, explained with your own lab</h1>
+  <p class="lede">What Kubernetes is, the one idea everything else rests on, what runs inside a cluster, and how k3s and AKS fit in. Read this once; from K0 on, you learn by building.</p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#problem">1 · The problem</a>
+    <a href="#loop">2 · Desired state</a>
+    <a href="#inside">3 · Inside a cluster</a>
+    <a href="#translate">4 · Your lab in k8s terms</a>
+    <a href="#k3s">5 · k3s vs k8s</a>
+    <a href="#aks">6 · Where AKS fits</a>
+  </nav>
+</header>
+
+<section id="problem" aria-labelledby="h-problem">
+  <div class="eyebrow">1 · The problem</div>
+  <h2 id="h-problem">Everything you do by hand in the Linux Hero lab</h2>
+  <p>Look at what the Linux Hero lab makes you do manually, and what each task really is:</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>What you do by hand</th><th>What it really is</th></tr></thead>
+      <tbody>
+        <tr><td>Copy the app onto <code>app1</code> and <code>app2</code></td><td><strong>Run N copies</strong> of an app</td></tr>
+        <tr><td>A systemd unit with <code>Restart=on-failure</code></td><td><strong>Restart it</strong> if it crashes</td></tr>
+        <tr><td>Nginx <code>upstream { app1; app2; }</code> on <code>lb</code></td><td><strong>Spread traffic</strong> across the copies</td></tr>
+        <tr><td>Nginx drops a dead backend (<code>max_fails</code>)</td><td>Send traffic <strong>only to healthy copies</strong></td></tr>
+        <tr><td>A DB password in a <code>600</code> env file</td><td><strong>Hand secrets</strong> to the app</td></tr>
+        <tr><td>An NFS share mounted on both app servers</td><td>Give the app <strong>storage that outlives it</strong></td></tr>
+        <tr><td>A 3rd app server = new VM + config + <code>upstream</code> edit</td><td><strong>Scale up</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>That works for 2 servers. With 200 apps on 50 servers, nobody can do it by hand. <strong>Kubernetes does every row of that table automatically, across a group of machines called a cluster.</strong> You don't tell it how. You tell it what you want.</p>
+</section>
+
+<section id="loop" aria-labelledby="h-loop">
+  <div class="eyebrow">2 · The core idea</div>
+  <h2 id="h-loop">Desired state and the reconciliation loop</h2>
+  <p>You write down the state you want, for example <em>"3 copies of my-app, image v2, port 8080"</em>, as a YAML file. Kubernetes stores it, then runs a loop forever:</p>
+  <div class="loop">
+    <div><span class="n">1 · OBSERVE</span><strong>What is actually running?</strong><span class="muted">2 copies.</span></div>
+    <div><span class="n">2 · COMPARE</span><strong>Desired vs actual</strong><span class="muted">3 ≠ 2.</span></div>
+    <div><span class="n">3 · ACT</span><strong>Fix the difference</strong><span class="muted">Start 1 more. Then repeat.</span></div>
+  </div>
+  <div class="callout key">
+    <h3>The one idea to keep</h3>
+    <p>Your systemd <code>Restart=</code> already works this way, on one machine, for one rule. Kubernetes does it for the whole cluster and every object. When a node dies, the loop sees the missing copies and starts them on another node. Nobody gets paged. Almost every Kubernetes feature is "a loop that keeps X matching what you declared".</p>
+  </div>
+</section>
+
+<section id="inside" aria-labelledby="h-inside">
+  <div class="eyebrow">3 · Architecture</div>
+  <h2 id="h-inside">What runs inside a cluster</h2>
+  <figure>
+    <svg viewBox="0 0 760 420" width="100%" style="min-width:620px" role="img" aria-label="kubectl talks to the API server on the control plane, which holds etcd, the scheduler and the controller manager. Two worker nodes each run kubelet, containerd, kube-proxy and pods.">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="s-head"/></marker></defs>
+      <rect x="20" y="40" width="150" height="54" rx="8" class="s-box"/>
+      <text x="95" y="64" text-anchor="middle" class="s-t">kubectl (you)</text>
+      <text x="95" y="82" text-anchor="middle" class="s-m">on k8s-dev</text>
+      <line x1="170" y1="67" x2="250" y2="67" class="s-line" marker-end="url(#ar)"/>
+      <text x="210" y="58" text-anchor="middle" class="s-m">HTTPS</text>
+
+      <rect x="255" y="20" width="485" height="150" rx="10" class="s-frame"/>
+      <text x="270" y="40" class="s-a">CONTROL PLANE · k8s-cp</text>
+      <rect x="270" y="52" width="140" height="50" rx="6" class="s-hot"/>
+      <text x="340" y="74" text-anchor="middle" class="s-t">kube-apiserver</text>
+      <text x="340" y="91" text-anchor="middle" class="s-m">the only door</text>
+      <rect x="425" y="52" width="140" height="50" rx="6" class="s-box"/>
+      <text x="495" y="74" text-anchor="middle" class="s-t">etcd</text>
+      <text x="495" y="91" text-anchor="middle" class="s-m">desired + actual state</text>
+      <rect x="580" y="52" width="145" height="50" rx="6" class="s-box"/>
+      <text x="652" y="74" text-anchor="middle" class="s-t">scheduler</text>
+      <text x="652" y="91" text-anchor="middle" class="s-m">picks a node</text>
+      <rect x="270" y="110" width="455" height="46" rx="6" class="s-box"/>
+      <text x="497" y="131" text-anchor="middle" class="s-t">controller-manager</text>
+      <text x="497" y="148" text-anchor="middle" class="s-m">the reconciliation loops</text>
+
+      <line x1="400" y1="170" x2="190" y2="225" class="s-line" marker-end="url(#ar)"/>
+      <line x1="600" y1="170" x2="570" y2="225" class="s-line" marker-end="url(#ar)"/>
+
+      <rect x="20" y="230" width="350" height="175" rx="10" class="s-frame"/>
+      <text x="35" y="250" class="s-a">WORKER · k8s-w1</text>
+      <rect x="35" y="262" width="100" height="44" rx="6" class="s-box"/>
+      <text x="85" y="282" text-anchor="middle" class="s-t">kubelet</text>
+      <text x="85" y="298" text-anchor="middle" class="s-m">node agent</text>
+      <rect x="145" y="262" width="105" height="44" rx="6" class="s-box"/>
+      <text x="197" y="282" text-anchor="middle" class="s-t">containerd</text>
+      <text x="197" y="298" text-anchor="middle" class="s-m">runs containers</text>
+      <rect x="260" y="262" width="95" height="44" rx="6" class="s-box"/>
+      <text x="307" y="282" text-anchor="middle" class="s-t">kube-proxy</text>
+      <text x="307" y="298" text-anchor="middle" class="s-m">Service routing</text>
+      <rect x="35" y="320" width="100" height="40" rx="6" class="s-hot"/><text x="85" y="345" text-anchor="middle" class="s-t">pod</text>
+      <rect x="145" y="320" width="105" height="40" rx="6" class="s-hot"/><text x="197" y="345" text-anchor="middle" class="s-t">pod</text>
+      <rect x="260" y="320" width="95" height="40" rx="6" class="s-hot"/><text x="307" y="345" text-anchor="middle" class="s-t">pod</text>
+      <text x="35" y="388" class="s-m">a Linux VM like yours</text>
+
+      <rect x="390" y="230" width="350" height="175" rx="10" class="s-frame"/>
+      <text x="405" y="250" class="s-a">WORKER · k8s-w2</text>
+      <rect x="405" y="262" width="100" height="44" rx="6" class="s-box"/>
+      <text x="455" y="282" text-anchor="middle" class="s-t">kubelet</text>
+      <text x="455" y="298" text-anchor="middle" class="s-m">node agent</text>
+      <rect x="515" y="262" width="105" height="44" rx="6" class="s-box"/>
+      <text x="567" y="282" text-anchor="middle" class="s-t">containerd</text>
+      <text x="567" y="298" text-anchor="middle" class="s-m">runs containers</text>
+      <rect x="630" y="262" width="95" height="44" rx="6" class="s-box"/>
+      <text x="677" y="282" text-anchor="middle" class="s-t">kube-proxy</text>
+      <text x="677" y="298" text-anchor="middle" class="s-m">Service routing</text>
+      <rect x="405" y="320" width="100" height="40" rx="6" class="s-hot"/><text x="455" y="345" text-anchor="middle" class="s-t">pod</text>
+      <rect x="515" y="320" width="105" height="40" rx="6" class="s-hot"/><text x="567" y="345" text-anchor="middle" class="s-t">pod</text>
+      <text x="405" y="388" class="s-m">a Linux VM like yours</text>
+    </svg>
+    <figcaption>Everything talks to the API server. Nothing talks to etcd directly, and nodes don't talk to each other to decide what runs where.</figcaption>
+  </figure>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Component</th><th>Job</th><th>Linux Hero comparison</th></tr></thead>
+      <tbody>
+        <tr><td><code>kube-apiserver</code></td><td>Receives every request (yours and the components'), checks it, stores it</td><td>The only door, like <code>jump</code> is the only way in</td></tr>
+        <tr><td><code>etcd</code></td><td>Database of the cluster's desired and actual state</td><td>Your <code>/etc</code> config files, for the whole cluster</td></tr>
+        <tr><td><code>scheduler</code></td><td>Picks which node a new pod runs on (free CPU/RAM, rules)</td><td>You deciding "this app goes on app1"</td></tr>
+        <tr><td><code>controller-manager</code></td><td>Runs the reconciliation loops</td><td>systemd's <code>Restart=</code>, cluster-wide</td></tr>
+        <tr><td><code>kubelet</code></td><td>On each node: makes the pods assigned to it actually run</td><td>systemd on each VM</td></tr>
+        <tr><td><code>containerd</code></td><td>Pulls images, starts and stops containers</td><td>The program that launches the app</td></tr>
+        <tr><td><code>kube-proxy</code></td><td>Routes a Service's address to the right pods</td><td>The Nginx <code>upstream</code> on <code>lb</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout hood">
+    <h3>Under the hood</h3>
+    <p>Each node is a Linux machine like your VMs. <code>kubelet</code> is a systemd service, so <code>systemctl status</code> and <code>journalctl</code> work on it. A container is an ordinary Linux process, isolated with namespaces (what it can see) and cgroups (how much CPU and RAM it may use). You'll prove this in K0 by finding a container with <code>ps</code>.</p>
+  </div>
+</section>
+
+<section id="translate" aria-labelledby="h-translate">
+  <div class="eyebrow">4 · Vocabulary</div>
+  <h2 id="h-translate">Your lab, translated into Kubernetes objects</h2>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Linux Hero lab</th><th>Kubernetes object</th><th>You build it in</th></tr></thead>
+      <tbody>
+        <tr><td>The app's code + runtime, packaged</td><td><strong>Container image</strong></td><td>K0</td></tr>
+        <tr><td>The VMs</td><td><strong>Nodes</strong></td><td>K1</td></tr>
+        <tr><td>One running app process</td><td><strong>Pod</strong> (1 or more containers)</td><td>K2</td></tr>
+        <tr><td>"app1 + app2, keep 2 running, roll out new versions"</td><td><strong>Deployment</strong> (<code>replicas: 2</code>)</td><td>K2</td></tr>
+        <tr><td>The <code>upstream</code> list + a stable address for it</td><td><strong>Service</strong></td><td>K2</td></tr>
+        <tr><td>Env file / <code>600</code> secrets file</td><td><strong>ConfigMap</strong> / <strong>Secret</strong></td><td>K3</td></tr>
+        <tr><td>NFS share</td><td><strong>PersistentVolume</strong> / <strong>PersistentVolumeClaim</strong></td><td>K3</td></tr>
+        <tr><td><code>lb</code>: Nginx, HTTPS, hostname routing</td><td><strong>Ingress</strong> (often literally Nginx)</td><td>K4</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="k3s" aria-labelledby="h-k3s">
+  <div class="eyebrow">5 · Distributions</div>
+  <h2 id="h-k3s">k3s vs k8s</h2>
+  <p><strong>k8s is Kubernetes itself</strong>, the open-source project (k + 8 letters + s). <strong>k3s is one distribution of it</strong>, made by Rancher/SUSE. Same relationship as the Linux kernel and Ubuntu: the same core, packaged differently. The API, <code>kubectl</code> and the YAML are identical, and k3s is CNCF-certified, so a manifest that works on k3s works on AKS.</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th></th><th>Vanilla k8s (kubeadm)</th><th>k3s</th></tr></thead>
+      <tbody>
+        <tr><td>Packaging</td><td>Separate components</td><td>One ~70 MB binary, one systemd service</td></tr>
+        <tr><td>Cluster database</td><td>etcd</td><td>SQLite by default (embedded etcd optional)</td></tr>
+        <tr><td>Container runtime</td><td>You install it</td><td>containerd bundled</td></tr>
+        <tr><td>Networking (CNI)</td><td>You choose and install one</td><td>Flannel bundled</td></tr>
+        <tr><td>Ingress</td><td>None</td><td>Traefik bundled (we'll turn it off to match AKS)</td></tr>
+        <tr><td>LoadBalancer Services</td><td>Need a cloud</td><td>ServiceLB bundled</td></tr>
+        <tr><td>Storage</td><td>None</td><td><code>local-path</code> bundled (a folder on the node)</td></tr>
+        <tr><td>Control plane RAM</td><td>~2 GB+</td><td>~0.5–1 GB</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout warn">
+    <h3>Trade-off</h3>
+    <p>k3s hides some plumbing. That's why it fits a 16 GB laptop and gets you building fast. Later, once you're comfortable, you rebuild the cluster once with kubeadm to see every component separately.</p>
+  </div>
+</section>
+
+<section id="aks" aria-labelledby="h-aks">
+  <div class="eyebrow">6 · The cloud</div>
+  <h2 id="h-aks">Where AKS fits</h2>
+  <ul class="plain">
+    <li><strong>AKS:</strong> Microsoft runs the control plane. You get the worker nodes as Azure VMs, and you pay for those.</li>
+    <li><strong>App Service:</strong> hides the nodes too. You hand over code or a container and Azure runs it.</li>
+    <li><strong>The trade-off:</strong> AKS gives more control and better density when you run many apps, and costs more operational work. In K7 you see that difference for yourself.</li>
+  </ul>
+</section>
+
+<section aria-labelledby="h-next">
+  <div class="next">
+    <div class="eyebrow">Next · K0.1</div>
+    <h2 id="h-next">Build the machine that builds your containers</h2>
+    <p>Create <code>k8s-dev</code> (10.10.0.69) with the clone script, install Docker, run <code>hello-world</code>. Then run Nginx in a container and find it with <code>ps</code>. That's where you see what a container really is.</p>
+    <p class="muted">Full program: <a href="../program.html">program.html</a></p>
+  </div>
+</section>
+
+<footer>Lesson 00 · rideops · Linux Hero lab references: Phases 1–5.</footer>
+
+</div>
+</body>
+</html>

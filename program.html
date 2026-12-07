@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RideOps Platform Program</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one long work-order page. Header with the finished system, then the method,
+   then phases as a stacked build sequence (each = build / break / done-when / concepts). */
+:root {
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --ink: #16212b;
+  --muted: #5b6875;
+  --line: #d6dde3;
+  --accent: #1f6f8b;      /* steel teal: "build" */
+  --accent-soft: #e2eff4;
+  --break: #b5531c;       /* rust: "break" */
+  --break-soft: #f8e9df;
+  --ok: #2d7a46;
+  --ok-soft: #e3f1e7;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10161c; --surface: #18212a; --ink: #e4eaef; --muted: #96a4b1; --line: #2a3742;
+    --accent: #5cb3d1; --accent-soft: #17303b; --break: #e48a55; --break-soft: #3a2519;
+    --ok: #6cc28a; --ok-soft: #183222; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10161c; --surface: #18212a; --ink: #e4eaef; --muted: #96a4b1; --line: #2a3742;
+  --accent: #5cb3d1; --accent-soft: #17303b; --break: #e48a55; --break-soft: #3a2519;
+  --ok: #6cc28a; --ok-soft: #183222; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.6 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 40px 80px; display: grid; gap: 56px; }
+h1, h2, h3 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 2.9rem); letter-spacing: -0.02em; }
+h2 { font-size: 1.55rem; }
+h3 { font-size: 1.1rem; }
+p { margin: 0; max-width: 68ch; }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+.eyebrow { font: 600 0.75rem/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+.muted { color: var(--muted); }
+section { display: grid; gap: 20px; min-width: 0; }
+a { color: var(--accent); }
+
+/* Header */
+header { display: grid; gap: 14px; }
+.lede { font-size: 1.1rem; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.chip { font: 500 0.8rem/1 var(--font-mono); padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+
+/* Architecture diagram */
+.arch { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 16px; overflow-x: auto; }
+.pipe { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.node { font: 500 0.82rem/1.3 var(--font-mono); padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); white-space: nowrap; }
+.node.hot { border-color: var(--accent); background: var(--accent-soft); }
+.arrow { color: var(--muted); font-family: var(--font-mono); }
+.cluster { border: 1.5px dashed var(--accent); border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+.cluster-label { font: 600 0.75rem/1 var(--font-mono); color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* Method loop */
+.loop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.step { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 6px; align-content: start; }
+.step .n { font: 700 0.8rem/1 var(--font-mono); color: var(--accent); }
+.step.brk .n { color: var(--break); }
+.rules { display: grid; gap: 8px; padding-left: 20px; margin: 0; }
+
+/* Phases */
+.phases { display: grid; gap: 14px; }
+.phase { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 14px; }
+.phase.next { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.ph-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.ph-id { font: 700 1rem/1 var(--font-mono); color: var(--accent); min-width: 2.2em; }
+.ph-head h3 { flex: 1 1 260px; }
+.ro { font: 500 0.72rem/1 var(--font-mono); color: var(--muted); }
+.pill { font: 600 0.72rem/1 var(--font-mono); padding: 5px 8px; border-radius: 999px; letter-spacing: 0.04em; }
+.pill.todo { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+.pill.next { background: var(--accent-soft); color: var(--accent); }
+.pill.done { background: var(--ok-soft); color: var(--ok); }
+.milestone { font-weight: 600; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.box { border-radius: 8px; padding: 12px 14px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.box h4 { margin: 0; font: 600 0.72rem/1 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
+.box ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.box.build { background: var(--accent-soft); } .box.build h4 { color: var(--accent); }
+.box.brk { background: var(--break-soft); } .box.brk h4 { color: var(--break); }
+.box.done { background: var(--ok-soft); } .box.done h4 { color: var(--ok); }
+.concepts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.concepts span.label { font: 600 0.72rem/1 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.tag { font: 0.78rem/1 var(--font-mono); padding: 5px 8px; border-radius: 5px; border: 1px solid var(--line); }
+label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+label.check input { accent-color: var(--ok); width: 16px; height: 16px; }
+
+/* Tables */
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 0.72rem/1.2 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Demo + repo */
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+.panel ol, .panel ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+pre { margin: 0; font: 0.82rem/1.55 var(--font-mono); overflow-x: auto; color: var(--ink); }
+footer { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 18px; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .loop { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid3, .two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">rideops · program · Azure stack · updated 2026-12-01</div>
+  <h1>Build a ride-hailing backend, then run it like a platform team</h1>
+  <p class="lede">One project that grows phase by phase: RideOps, three small microservices. First on your own Kubernetes cluster on Hyper-V, then on Azure with Terraform. No videos. You type every command, I explain each concept the moment you need it, you break things on purpose.</p>
+  <div class="facts">
+    <span class="chip">Hyper-V · LabSwitch 10.10.0.0/24</span>
+    <span class="chip">k3s · 1 control plane + 2 workers</span>
+    <span class="chip">rides-api · dispatch · driver-location</span>
+    <span class="chip">Postgres + Redis</span>
+    <span class="chip">VictoriaMetrics + VictoriaLogs + Grafana</span>
+    <span class="chip">GitHub Actions + Argo CD</span>
+    <span class="chip">Terraform → AKS (GCP twin: GKE)</span>
+  </div>
+</header>
+
+<section aria-labelledby="app">
+  <div class="eyebrow">The app</div>
+  <h2 id="app">RideOps: three services, kept small on purpose</h2>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Service</th><th>Language</th><th>Job</th><th>What it teaches</th></tr></thead>
+      <tbody>
+        <tr><td><code>rides-api</code></td><td>TypeScript (Node)</td><td>Riders request rides (REST API)</td><td>The main HTTP service: Ingress, TLS, probes, rollouts</td></tr>
+        <tr><td><code>dispatch</code></td><td>Python</td><td>Background worker: matches each ride to the nearest driver</td><td>Workers with no port, queues, scaling on a backlog</td></tr>
+        <tr><td><code>driver-location</code></td><td>Python</td><td>Takes in fake GPS pings from a load generator</td><td>Heavy traffic, autoscaling, load tests</td></tr>
+        <tr><td>Postgres</td><td>—</td><td>Rides, riders, drivers</td><td>Lab: a VM. Azure: Azure Database for PostgreSQL</td></tr>
+        <tr><td>Redis</td><td>—</td><td>Live driver positions (geo queries) + the ride queue</td><td>Lab: in the cluster. Azure: Azure Managed Redis</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Each service is about 200 lines. I write the app code; you do the platform work: containerize, deploy, expose, secure, monitor, scale, automate, provision in Azure.</p>
+</section>
+
+<section aria-labelledby="end">
+  <div class="eyebrow">The finished system</div>
+  <h2 id="end">What you will have built</h2>
+  <div class="arch" role="img" aria-label="Diagram: git push triggers GitHub Actions, which builds images to a registry; Argo CD deploys them. In the cluster, an Ingress with TLS routes to rides-api, which queues rides in Redis for dispatch; driver-location writes positions to Redis; Postgres stores rides. Grafana reads VictoriaMetrics and VictoriaLogs. The same system runs on AKS, built with Terraform.">
+    <div class="pipe">
+      <span class="node">you: git push</span><span class="arrow">→</span>
+      <span class="node">GitHub Actions<br>lint, test, build</span><span class="arrow">→</span>
+      <span class="node">GHCR (lab) · ACR (Azure)</span><span class="arrow">→</span>
+      <span class="node hot">Argo CD<br>deploys the change</span>
+    </div>
+    <div class="cluster">
+      <div class="cluster-label">k3s on Hyper-V · k8s-cp .60 · k8s-w1 .61 · k8s-w2 .62</div>
+      <div class="pipe">
+        <span class="node">rider app / k6</span><span class="arrow">→</span>
+        <span class="node hot">Ingress + TLS<br>api.rideops.lab</span><span class="arrow">→</span>
+        <span class="node hot">rides-api ×N</span><span class="arrow">→</span>
+        <span class="node">Redis queue + geo</span><span class="arrow">→</span>
+        <span class="node hot">dispatch ×N</span>
+      </div>
+      <div class="pipe">
+        <span class="node">fake drivers (GPS)</span><span class="arrow">→</span>
+        <span class="node hot">driver-location ×N</span><span class="arrow">→</span>
+        <span class="node">Redis</span>
+        <span class="node">Grafana ← VictoriaMetrics + VictoriaLogs</span>
+      </div>
+    </div>
+    <div class="pipe">
+      <span class="node">Postgres on VM k8s-db .65</span>
+      <span class="arrow">then</span>
+      <span class="node hot">the same system on AKS, built with Terraform</span>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="method">
+  <div class="eyebrow">How every session works</div>
+  <h2 id="method">The loop</h2>
+  <div class="loop">
+    <div class="step"><span class="n">1 · GOAL</span><strong>One concrete target</strong><span class="muted">"Get rides-api running in a container."</span></div>
+    <div class="step"><span class="n">2 · BUILD</span><strong>You type it</strong><span class="muted">Every command commented. Concepts explained on what is on your screen.</span></div>
+    <div class="step brk"><span class="n">3 · BREAK</span><strong>Break it on purpose</strong><span class="muted">Kill, stop, misconfigure. Watch what Kubernetes does, find the cause.</span></div>
+    <div class="step"><span class="n">4 · LOG</span><strong>Write it down</strong><span class="muted">A few lines in the phase log: built, broke, why.</span></div>
+  </div>
+  <ul class="rules">
+    <li><strong>Progress = what runs.</strong> Every session ends with something working.</li>
+    <li><strong>Start with one service.</strong> <code>rides-api</code> first; the other two join once it works.</li>
+    <li><strong>No videos.</strong> The KodeKloud course is an optional reference if one concept doesn't click.</li>
+    <li><strong>Local first, Azure last.</strong> K0–K6 cost nothing. Azure money is spent only from K7.</li>
+    <li><strong>One lab at a time.</strong> Linux Hero VMs stay off while this lab runs (16 GB RAM).</li>
+  </ul>
+</section>
+
+<section aria-labelledby="phases">
+  <div class="eyebrow">Build sequence</div>
+  <h2 id="phases">Nine phases, one project</h2>
+  <div class="phases">
+
+    <article class="phase next" data-id="K0">
+      <div class="ph-head"><span class="ph-id">K0</span><h3>Containers</h3><span class="ro">RideOps A</span><span class="pill next">NEXT</span></div>
+      <p class="milestone">Milestone: all of RideOps runs in containers on one VM.</p>
+      <div class="grid3">
+        <div class="box build"><h4>Build</h4><ul><li>VM <code>k8s-dev</code> .69, Docker installed</li><li>Nginx in a container, found with <code>ps</code></li><li>Dockerfile for <code>rides-api</code>: multi-stage, non-root, small</li><li>Then <code>dispatch</code> + <code>driver-location</code></li><li>Everything + Postgres + Redis with Docker Compose</li></ul></div>
+        <div class="box brk"><h4>Break</h4><ul><li>Kill a container's process from Linux with <code>kill</code></li><li>Wrong port mapping</li><li>Delete the Postgres container: where did the rides go?</li></ul></div>
+        <div class="box done"><h4>Done when</h4><ul><li><code>docker compose up</code> → request a ride with <code>curl</code>, a driver gets assigned</li></ul></div>
+      </div>
+      <div class="concepts"><span class="label">You learn</span><span class="tag">image vs container</span><span class="tag">layers + multi-stage</span><span class="tag">namespaces + cgroups</span><span class="tag">port mapping</span><span class="tag">volumes</span><span class="tag">container DNS</span><span class="tag">containerd</span></div>
+      <label class="check"><input type="checkbox" id="done-K0"> Phase done</label>
+    </article>
+
+    <article class="phase" data-id="K1">
+      <div class="ph-head"><span class="ph-id">K1</span><h3>The cluster</h3><span class="ro">RideOps A</span><span class="pill todo">TODO</span></div>
+      <p class="milestone">Milestone: an empty cluster, 3 nodes Ready.</p>
+      <div class="grid3">
+        <div class="box build"><h4>Build</h4><ul><li>VMs <code>k8s-cp</code>, <code>k8s-w1</code>, <code>k8s-w2</code></li><li>k3s server on cp, agents join with the token</li><li><code>kubectl</code> on <code>k8s-dev</code> with a kubeconfig</li></ul></div>
+        <div class="box brk"><h4>Break</h4><ul><li>Stop the <code>k3s</code> service, read <code>journalctl</code></li><li>Wrong join token</li><li>Stop a worker: how long until NotReady?</li></ul></div>
+        <div class="box done"><h4>Done when</h4><ul><li><code>kubectl get nodes</code> shows 3 nodes Ready</li></ul></div>
+      </div>
+      <div class="concepts"><span class="label">You learn</span><span class="tag">control plane vs node</span><span class="tag">API server</span><span class="tag">kubelet</span><span class="tag">kubeconfig</span><span class="tag">k3s vs k8s</span><span class="tag">crictl</span></div>
+      <label class="check"><input type="checkbox" id="done-K1"> Phase done</label>
+    </article>
+
+    <article class="phase" data-id="K2">
+      <div class="ph-head"><span class="ph-id">K2</span><h3>First deploy: rides-api</h3><span class="ro">RideOps A</span><span class="pill todo">TODO</span></div>
+      <p class="milestone">Milestone: rides-api runs on Kubernetes, 3 replicas, and survives a dead node.</p>
+      <div class="grid3">
+        <div class="box build"><h4>Build</h4><ul><li>Push the image to GHCR</li><li>Deployment (3 replicas) + Service</li><li>Scale, rolling update, rollback</li></ul></div>
+        <div class="box brk"><h4>Break</h4><ul><li>Delete pods, watch them come back</li><li><code>Stop-VM k8s-w1</code>, watch pods move</li><li>Deploy a typo'd image tag</li></ul></div>
+        <div class="box done"><h4>Done when</h4><ul><li>API reachable from Windows, survives a node dying, rollback in one command</li></ul></div>
+      </div>
+      <div class="concepts"><span class="label">You learn</span><span class="tag">Pod</span><span class="tag">ReplicaSet</span><span class="tag">Deployment</span><span class="tag">labels + selectors</span><span class="tag">Service ClusterIP / NodePort</span><span class="tag">scheduler</span><span class="tag">YAML</span></div>
+      <label class="check"><input type="checkbox" id="done-K2"> Phase done</label>
+    </article>
+
+    <article class="phase" data-id="K3">
+      <div class="ph-head"><span class="ph-id">K3</span><h3>The whole app + real data</h3><span class="ro">RideOps A</span><span class="pill todo">TODO</span></div>
+      <p class="milestone">Milestone: all three services talk to each other, and rides survive restarts.</p>
+      <div class="grid3">
+        <div class="box build"><h4>Build</h4><ul><li>Postgres on VM <code>k8s-db</code> .65</li><li>Redis in the cluster</li><li><code>dispatch</code> + <code>driver-location</code> deployed</li><li>ConfigMap + Secret, health probes, CPU/RAM requests + limits</li></ul></div>
+        <div class="box brk"><h4>Break</h4><ul><li>Stop Postgres: what do riders see?</li><li>Wrong password in the Secret</li><li>Limit RAM too low: OOMKilled</li><li>Kill Redis: does dispatch recover?</li></ul></div>
+        <div class="box done"><h4>Done when</h4><ul><li>Delete every app pod → rides and drivers still there, dispatching resumes</li></ul></div>
+      </div>
+      <div class="concepts"><span class="label">You learn</span><span class="tag">service-to-service DNS</span><span class="tag">ConfigMap</span><span class="tag">Secret</span><span class="tag">external services</span><span class="tag">liveness / readiness</span><span class="tag">requests + limits</span><span class="tag">CrashLoopBackOff</span></div>
+      <label class="check"><input type="checkbox" id="done-K3"> Phase done</label>
+    </article>
+
+    <article class="phase" data-id="K4">
+      <div class="ph-head"><span class="ph-id">K4</span><h3>Ingress + TLS</h3><span class="ro">RideOps A</span><span class="pill todo">TODO</span></div>
+      <p class="milestone">Milestone: https://api.rideops.lab answers from your Windows machine.</p>
+      <div class="grid3">
+        <div class="box build"><h4>Build</h4><ul><li>An ingress controller (chosen to match AKS)</li><li>Hostname and path routing</li><li>TLS with cert-manager and your own lab CA</li></ul></div>
+        <div class="box brk"><h4>Break</h4><ul><li>Wrong hostname → 404</li><li>Backend down → 502/503</li><li>Expired / wrong certificate</li></ul></div>
+        <div class="box done"><h4>Done when</h4><ul><li>HTTPS with a trusted lab certificate, no warning</li></ul></div>
+      </div>
+      <div class="concepts"><span class="label">You learn</span><span class="tag">Ingress / Gateway API</span><span class="tag">ingress controller</span><span class="tag">TLS Secret</span><span class="tag">cert-manager</span><span class="tag">your Nginx skills, the k8s way</span></div>
+      <label class="check"><input type="checkbox" id="done-K4"> Phase done</label>
+    </article>
+
+    <article class="phase" data-id="K5">
+      <div class="ph-head"><span class="ph-id">K5</span><h3>Monitoring + scaling</h3><span class="ro">RideOps E</span><span class="pill todo">TODO</span></div>
+      <p class="milestone">Milestone: a simulated rush hour, watched live in Grafana, with the app scaling itself.</p>
+      <div class="grid3">
+        <div class="box build"><h4>Build</h4><ul><li>Helm</li><li>victoria-metrics-k8s-stack (Grafana included)</li><li>VictoriaLogs + a log shipper</li><li>HPA on <code>driver-location</code>, KEDA scaling <code>dispatch</code> on the queue length</li><li>k6 rush-hour load test, one SLO + alert</li></ul></div>
+        <div class="box brk"><h4>Break</h4><ul><li>A memory leak in a pod</li><li>A crash-looping deploy</li><li>Queue backs up faster than dispatch scales</li></ul></div>
+        <div class="box done"><h4>Done when</h4><ul><li>Rush hour: pods scale up, then back down, all visible in Grafana</li></ul></div>
+      </div>
+      <div class="concepts"><span class="label">You learn</span><span class="tag">Helm</span><span class="tag">metrics vs logs</span><span class="tag">PromQL</span><span class="tag">LogsQL</span><span class="tag">HPA</span><span class="tag">KEDA</span><span class="tag">SLOs</span><span class="tag">k6</span></div>
+      <label class="check"><input type="checkbox" id="done-K5"> Phase done</label>
+    </article>
+
+    <article class="phase" data-id="K6">
+      <div class="ph-head"><span class="ph-id">K6</span><h3>git push = deploy</h3><span class="ro">RideOps D</span><span class="pill todo">TODO</span></div>
+      <p class="milestone">Milestone: change a service, push, it's live in about 2 minutes.</p>
+      <div class="grid3">
+        <div class="box build"><h4>Build</h4><ul><li>GitHub Actions: lint, test, build, push for each service</li><li>Argo CD in the cluster, watching your repo</li><li>Manifests live in Git, not on your laptop</li></ul></div>
+        <div class="box brk"><h4>Break</h4><ul><li>Change something with <code>kubectl edit</code>: Argo CD reverts it</li><li>Push a broken build</li></ul></div>
+        <div class="box done"><h4>Done when</h4><ul><li>A change goes live with no <code>kubectl</code> typed</li></ul></div>
+      </div>
+      <div class="concepts"><span class="label">You learn</span><span class="tag">CI vs CD</span><span class="tag">GitOps</span><span class="tag">image tags</span><span class="tag">drift + self-heal</span></div>
+      <label class="check"><input type="checkbox" id="done-K6"> Phase done</label>
+    </article>
+
+    <article class="phase" data-id="K7">
+      <div class="ph-head"><span class="ph-id">K7</span><h3>Azure with Terraform</h3><span class="ro">RideOps B, on Azure</span><span class="pill todo">TODO</span></div>
+      <p class="milestone">Milestone: the same RideOps runs on AKS, and you can compare it with your lab.</p>
+      <div class="grid3">
+        <div class="box build"><h4>Build</h4><ul><li>Terraform with remote state in a Storage Account</li><li>Your modules: <code>network</code>, <code>aks</code>, <code>postgres</code>, <code>redis</code></li><li>VNet, private subnets, NAT Gateway, AKS, ACR, PostgreSQL Flexible Server, Key Vault</li><li>GitHub Actions log in with OIDC (no stored keys); pods use Workload ID</li><li><code>terraform destroy</code> at the end of every session</li></ul></div>
+        <div class="box brk"><h4>Break</h4><ul><li>Change something in the portal: <code>terraform plan</code> shows the drift</li><li>Block AKS from Postgres with an NSG rule</li></ul></div>
+        <div class="box done"><h4>Done when</h4><ul><li>A written lab vs AKS comparison: cost, effort, scaling</li></ul></div>
+      </div>
+      <p class="muted"><strong>GCP twin:</strong> the same modules for GKE, Artifact Registry, Cloud SQL, Memorystore, Secret Manager, state in a GCS bucket, GitHub login with Workload Identity Federation, admin access through IAP. See the Azure ↔ GCP table below.</p>
+      <div class="concepts"><span class="label">You learn</span><span class="tag">providers</span><span class="tag">plan / apply / destroy</span><span class="tag">state</span><span class="tag">modules</span><span class="tag">AKS node pools</span><span class="tag">private networking</span><span class="tag">Entra Workload ID</span></div>
+      <label class="check"><input type="checkbox" id="done-K7"> Phase done</label>
+    </article>
+
+    <article class="phase" data-id="K8">
+      <div class="ph-head"><span class="ph-id">K8</span><h3>Game days</h3><span class="ro">RideOps F</span><span class="pill todo">TODO</span></div>
+      <p class="milestone">Milestone: proof you can run it in production.</p>
+      <div class="grid3">
+        <div class="box build"><h4>Setup</h4><ul><li>Checkpoint every VM</li><li>I pick a fault without telling you</li></ul></div>
+        <div class="box brk"><h4>Break</h4><ul><li>Postgres failover, node drain, DNS, NetworkPolicy blocking dispatch, memory leak, expired certificate, quota limit…</li></ul></div>
+        <div class="box done"><h4>Done when</h4><ul><li>A postmortem for each: timeline → root cause → fix → prevention</li><li>A few Bash/Python diagnosis scripts</li></ul></div>
+      </div>
+      <div class="concepts"><span class="label">You learn</span><span class="tag">troubleshooting method</span><span class="tag">outside-in debugging</span><span class="tag">postmortems</span></div>
+      <label class="check"><input type="checkbox" id="done-K8"> Phase done</label>
+    </article>
+
+  </div>
+</section>
+
+<section aria-labelledby="after">
+  <div class="eyebrow">After K8</div>
+  <h2 id="after">The rest of RideOps, on Azure and on GCP</h2>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>RideOps phase</th><th>Azure (main)</th><th>GCP (twin)</th></tr></thead>
+      <tbody>
+        <tr><td>C · Squad self-service</td><td>Pulumi (TypeScript): namespace, managed identity + Workload ID, ACR access, budget alert, Grafana folder</td><td>Pulumi (TypeScript): namespace, service account + Workload Identity, Artifact Registry repo, budget alert, Grafana folder</td></tr>
+        <tr><td>G · Cost (FinOps)</td><td>Cost Management exports + Python cost-per-squad report from tags; Spot node pools; dev stopped at night</td><td>Billing export to BigQuery + Python cost-per-squad report from labels; Spot node pools; dev scaled to zero with Cloud Scheduler</td></tr>
+        <tr><td>H · Hybrid</td><td>VPN Gateway → strongSwan VM in the Hyper-V lab (expensive: run once, destroy)</td><td>HA VPN with BGP → strongSwan VM in the Hyper-V lab</td></tr>
+        <tr><td>I · Standards</td><td><code>infra-standards/</code>; ADRs such as AKS vs App Service, Flexible Server vs Postgres in the cluster</td><td>Same folder; ADRs such as GKE Autopilot vs Standard, Cloud SQL vs self-hosted Postgres</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Full GCP plan: <a href="rideops-project.md">rideops-project.md</a>.</p>
+</section>
+
+<section aria-labelledby="twins">
+  <div class="eyebrow">Two clouds, one design</div>
+  <h2 id="twins">Azure ↔ GCP: every piece has a twin</h2>
+  <p>The lab (K0–K6) is cloud-neutral. From K7 you build on Azure first; the GCP column is the same design with GCP names, so you can port it or explain it in a GCP interview.</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Need</th><th>Your lab</th><th>Azure</th><th>GCP</th></tr></thead>
+      <tbody>
+        <tr><td>Managed Kubernetes</td><td>k3s on Hyper-V</td><td>AKS</td><td>GKE (Standard or Autopilot)</td></tr>
+        <tr><td>Image registry</td><td>GHCR</td><td>Azure Container Registry</td><td>Artifact Registry</td></tr>
+        <tr><td>Postgres</td><td>VM <code>k8s-db</code></td><td>Azure Database for PostgreSQL (Flexible Server)</td><td>Cloud SQL for PostgreSQL</td></tr>
+        <tr><td>Redis</td><td>Redis in the cluster</td><td>Azure Managed Redis</td><td>Memorystore for Redis</td></tr>
+        <tr><td>Queue</td><td>Redis list</td><td>Service Bus</td><td>Pub/Sub</td></tr>
+        <tr><td>Secrets</td><td>Kubernetes Secret</td><td>Key Vault</td><td>Secret Manager</td></tr>
+        <tr><td>Network</td><td>LabSwitch + WinNAT</td><td>VNet, subnets, NAT Gateway, NSG</td><td>VPC, subnets, Cloud NAT, firewall rules</td></tr>
+        <tr><td>Admin access, no public SSH</td><td><code>jump</code> host</td><td>Azure Bastion / private AKS</td><td>IAP</td></tr>
+        <tr><td>Pod identity</td><td>—</td><td>Entra Workload ID</td><td>Workload Identity</td></tr>
+        <tr><td>CI login without keys</td><td>—</td><td>GitHub OIDC → federated credential</td><td>Workload Identity Federation</td></tr>
+        <tr><td>Terraform state</td><td>local file</td><td>Storage Account</td><td>GCS bucket</td></tr>
+        <tr><td>Metrics + dashboards</td><td>VictoriaMetrics + Grafana</td><td>Managed Prometheus + Managed Grafana</td><td>Managed Service for Prometheus + Grafana</td></tr>
+        <tr><td>Logs</td><td>VictoriaLogs</td><td>Container Insights (KQL)</td><td>Cloud Logging</td></tr>
+        <tr><td>Free credit</td><td>—</td><td>$200 / 30 days</td><td>$300 / 90 days</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="vms">
+  <div class="eyebrow">Lab machines</div>
+  <h2 id="vms">VMs on LabSwitch</h2>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>VM</th><th>IP</th><th>RAM (dynamic)</th><th>Role</th><th>From</th></tr></thead>
+      <tbody>
+        <tr><td><code>k8s-dev</code></td><td class="num">10.10.0.69</td><td class="num">up to 2 GB</td><td>Your Linux workstation: Docker, kubectl, helm, terraform, az CLI</td><td>K0</td></tr>
+        <tr><td><code>k8s-cp</code></td><td class="num">10.10.0.60</td><td class="num">2 GB</td><td>Control plane (k3s server)</td><td>K1</td></tr>
+        <tr><td><code>k8s-w1</code></td><td class="num">10.10.0.61</td><td class="num">2–3 GB</td><td>Worker</td><td>K1</td></tr>
+        <tr><td><code>k8s-w2</code></td><td class="num">10.10.0.62</td><td class="num">2–3 GB</td><td>Worker (2 workers so pods can move)</td><td>K1</td></tr>
+        <tr><td><code>k8s-db</code></td><td class="num">10.10.0.65</td><td class="num">1 GB</td><td>Postgres, stand-in for Azure Database for PostgreSQL</td><td>K3</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Total about 8–9 GB at the peak. Same switch and NAT as the Linux Hero lab: Windows WinNAT supports one NAT network per host, so the labs share the network and nothing else.</p>
+</section>
+
+<section aria-labelledby="money">
+  <div class="eyebrow">Money</div>
+  <h2 id="money">Cloud costs</h2>
+  <ul class="rules">
+    <li><strong>K0–K6 cost nothing:</strong> everything runs on your laptop.</li>
+    <li><strong>A new Azure free account gives $200 of credit for 30 days.</strong> 30 days is short, so open it only when K7 starts.</li>
+    <li><strong>AKS Free tier:</strong> the control plane is free; you pay for the node VMs. Use 1–2 small nodes, and Spot where you can.</li>
+    <li><strong>A budget alert on day 1,</strong> and <code>terraform destroy</code> at the end of every session.</li>
+    <li><strong>GCP, if you port it:</strong> $300 for 90 days, and GKE waives the fee for one zonal or Autopilot cluster. Same rules: open it only when you start, budget alert, destroy after each session.</li>
+    <li><strong>Personal accounts only.</strong> Not your employer's subscription.</li>
+  </ul>
+</section>
+
+<section aria-labelledby="demo">
+  <div class="eyebrow">The end</div>
+  <h2 id="demo">Final demo and repo</h2>
+  <div class="two">
+    <div class="panel">
+      <h3>The 5-minute demo</h3>
+      <ol>
+        <li>Change <code>rides-api</code>, <code>git push</code>, live in about 2 minutes</li>
+        <li>Start a k6 rush hour: Grafana shows the load, pods scale up</li>
+        <li><code>Stop-VM k8s-w1</code>: rides keep getting dispatched</li>
+        <li>Break the DB password, find the cause from the logs</li>
+        <li><code>terraform apply</code>: the same RideOps on AKS</li>
+      </ol>
+    </div>
+    <div class="panel">
+      <h3>Repo layout</h3>
+<pre>rideops/
+├─ services/
+│  ├─ rides-api/        # TypeScript + Dockerfile
+│  ├─ dispatch/         # Python + Dockerfile
+│  └─ driver-location/  # Python + Dockerfile
+├─ k8s/                 # manifests
+├─ helm-values/         # monitoring, ingress, argo cd
+├─ terraform/           # Azure: network, aks, postgres
+├─ loadtest/            # k6 scripts
+├─ .github/workflows/   # CI
+└─ docs/
+   ├─ decisions/        # ADRs
+   └─ postmortems/      # game-day write-ups</pre>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Progress checkboxes are saved in this browser only. Lesson 00: <a href="lessons/00-kubernetes-big-picture.html">Kubernetes big picture</a>. Phase logs live next to this file.
+</footer>
+
+</div>
+<script>
+  document.querySelectorAll('input[type="checkbox"][id^="done-"]').forEach(function (box) {
+    var key = 'k8s-program-' + box.id;
+    try { box.checked = localStorage.getItem(key) === '1'; } catch (e) {}
+    function paint() {
+      var phase = box.closest('.phase');
+      var pill = phase.querySelector('.pill');
+      if (box.checked) { pill.className = 'pill done'; pill.textContent = 'DONE'; }
+      else if (phase.classList.contains('next')) { pill.className = 'pill next'; pill.textContent = 'NEXT'; }
+      else { pill.className = 'pill todo'; pill.textContent = 'TODO'; }
+    }
+    paint();
+    box.addEventListener('change', function () {
+      try { localStorage.setItem(key, box.checked ? '1' : '0'); } catch (e) {}
+      paint();
+    });
+  });
+</script>
+</body>
+</html>
