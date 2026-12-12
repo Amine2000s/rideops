@@ -147,3 +147,23 @@ Read only the end of each line: `net -> 'net:[4026532164]'` = type + ID. Same ID
 - Exit code after dying from a signal = 128 + number: **143** (SIGTERM), **137** (SIGKILL / OOM).
 - `docker stop`: SIGTERM, wait 10 s, SIGKILL. Kubernetes: same, 30 s by default.
 - **PID 1 trap:** the kernel ignores signals sent to PID 1 unless the program installed a handler → 10 s hang then 137. Fix: handle SIGTERM in the app, or `docker run --init` (tini as PID 1).
+
+---
+
+## Practice: build cache (Docker guide, chapter 4) ✅ (2026-12-12)
+
+| Build | Change | Time | What happened |
+|---|---|---|---|
+| 1 | — (first build) | 13.3 s | Every step runs; each result is stored under a key |
+| 2 | nothing | 0.9 s | All `CACHED`; same manifest/config sha256 = identical image |
+| 3 | `b.txt` (last COPY) | 1.1 s | Only `COPY b.txt` reruns; new image fingerprint |
+| 4 | `a.txt` (middle COPY) | ~6 s | **Chain rule:** `COPY a.txt` + slow step B + `COPY b.txt` rerun |
+| 5a | Dockerfile reordered (COPYs last) | 6.3 s | Step A still `CACHED` (same key as in builds 1–4); step B runs once (new parent) |
+| 5b | `a.txt` again, new order | 0.9 s | Both slow steps `CACHED`; only the two cheap COPYs rerun |
+
+- **Key** per step = layer underneath + instruction text (+ checksum of copied files for `COPY`). Same key → `CACHED`.
+- **Chain rule:** once a step misses, every step after it reruns, even if it doesn't use what changed.
+- **Rule:** slow, rarely-changing steps at the top; often-changing files at the bottom, so only cheap steps sit below them. In rides-api: `package*.json` → `npm ci` (slow) → `COPY src` → build (fast).
+- `RUN` executes **only at build time** (in a throwaway build container); `docker run` only runs `CMD`. A `RUN sleep` layer is 0 B: only file changes are kept.
+- The build cache is shared by every build on this machine, survives reboots, and is local (CI starts empty). Images, containers and build cache are three different things on disk (`docker system df`).
+- `time`: `real` = clock time; `user`/`sys` ≈ 0 because the `docker` CLI just waits while `dockerd`/BuildKit does the work.
