@@ -131,7 +131,7 @@ K phases = the hands-on steps in [program.html](program.html). Letter phases = t
 | K | Phase | Status |
 |---|---|---|
 | K0 | Containers | ✅ 2026-12-22: 3 production images, 5 containers with Compose, one ride matched in 10 ms |
-| K1 | k3s cluster | ⬜ next |
+| K1 | k3s cluster | 🟡 started 2026-12-22 ([log](phase-K1-cluster.md)) |
 | K2 | First deploy | ⬜ |
 | K3 | App + data | ⬜ |
 | K4 | Ingress + TLS | ⬜ |

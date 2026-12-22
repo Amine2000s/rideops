@@ -1,0 +1,36 @@
+# Phase K1 – The cluster (k3s on 3 Hyper-V VMs)
+
+Program: [program.html](program.html) · Previous: [phase-K0-containers.md](phase-K0-containers.md) · Decisions: [rideops-project.md](rideops-project.md)
+
+**Milestone:** an empty cluster, `kubectl get nodes` shows 3 nodes `Ready`.
+
+```
+ Windows (Hyper-V, LabSwitch 10.10.0.0/24)
+ ┌────────────────────────────────────────────────────────────────────────┐
+ │  k8s-dev .69        k8s-cp .60              k8s-w1 .61     k8s-w2 .62  │
+ │  your workstation   CONTROL PLANE           WORKER         WORKER      │
+ │  kubectl ─────────► k3s server              k3s agent      k3s agent   │
+ │  (kubeconfig)       API server :6443 ◄───── joins with ─── joins with  │
+ │                     scheduler, controllers  the token      the token   │
+ │                     datastore (SQLite)                                 │
+ └────────────────────────────────────────────────────────────────────────┘
+```
+
+## Checklist
+- [ ] K1.1 – Create the 3 VMs from the golden image (`new-labvm.ps1`)
+- [ ] K1.2 – k3s server on `k8s-cp`
+- [ ] K1.3 – Agents on `k8s-w1`, `k8s-w2` join with the token
+- [ ] K1.4 – `kubectl` on `k8s-dev` with a kubeconfig
+- [ ] K1.5 – Break it: stop k3s + journalctl, wrong token, stop a worker (time to NotReady)
+
+## K1.1 – Create the VMs
+
+Reuses the Linux Hero clone script: `C:\Users\PC\Documents\linux-learn\scripts\host\new-labvm.ps1` (differencing disk on the golden Ubuntu 24.04 image, hostname + static IP over SSH, key login, passwordless sudo). Clones must be made **one at a time** (each fresh clone boots on 10.10.0.5).
+
+| VM | IP | vCPU | RAM (dynamic) | Role |
+|---|---|---|---|---|
+| k8s-cp | 10.10.0.60 | 2 | 1–2 GB | Control plane (k3s server) |
+| k8s-w1 | 10.10.0.61 | 2 | 0.75–2 GB | Worker (k3s agent) |
+| k8s-w2 | 10.10.0.62 | 2 | 0.75–2 GB | Worker (k3s agent) |
+
+**RAM check before starting (2026-12-22):** 15.4 GB total, only **3.0 GB free**: Chrome 4.7 GB, VS Code 2.2 GB, k8s-dev 2 GB, Linux Hero VMs all off. The script starts a VM with its **maximum** memory (2 GB); Hyper-V refuses to start a VM if that much isn't free. After boot, dynamic memory gives back what Linux doesn't use. → Close Chrome tabs before cloning.
