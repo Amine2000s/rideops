@@ -331,3 +331,18 @@ rideops-rides-api-1         rides-api         Up 40 seconds             0.0.0.0:
 | `rides` table | Postgres | The source of truth: survives restarts (volume `pgdata`) |
 
 Known limitation (on purpose, for K8 game days): BRPOP removes the ride from the queue **before** it's processed. If dispatch crashes in between, that ride is lost (at-most-once). Fix later: BLMOVE to a "processing" list.
+
+### K0.5b results ✅ (2026-12-22, worked on the first run)
+Drivers: d1 (48.8566, 2.3522), d2 (48.8600, 2.3600, ~0.6 km away), d3 (48.9000, 2.4000, ~6 km away).
+
+| Check | Expected | Got |
+|---|---|---|
+| `GET /health` (rides-api) | both up | `"postgres":"up","redis":"up"` |
+| Ride 1, pickup next to d1 | d1 | `assigned` **d1**, 0.07 km |
+| Ride 2, same pickup (d1 busy) | next nearest free | `assigned` **d2**, 0.61 km (not d3 at 6 km) |
+| Ride 3, pickup in Lyon | nobody within 10 km | `no_driver` |
+| Postgres `SELECT` | same 3 rows | rider1 assigned d1 / rider2 assigned d2 / rider3 no_driver |
+| `ZRANGE drivers:geo` | only d3 available | `1) "d3"` |
+| `LLEN rides:queue` | empty | `0` |
+
+**Matching latency: 10 ms** (`createdAt 20:43:46.614` → `assignedAt .624`), across two services and Redis. BRPOP: dispatch was already blocked waiting, so the ride was handed over the instant LPUSH added it. No polling delay.
