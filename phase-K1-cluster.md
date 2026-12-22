@@ -63,3 +63,23 @@ On AKS you only see the **symptoms**, through `kubectl`; knowing which part does
 | Upgrade breaks things | **version skew** control plane ↔ nodes | `kubectl get nodes` versions |
 
 Analogy: a car with a **sealed engine**. You can't open it, but knowing how an engine works lets you read the warning lights and tell the mechanic (Azure support) exactly what's wrong. K1 opens the engine once, on k3s.
+
+**If the AKS control plane is hidden, how can I use kubectl and configure things?** (2026-12-22)
+"Hidden" = the **machines and processes** of the control plane. The API server still has an **HTTPS door**, and that's what kubectl uses. Three levels:
+
+```
+ 1. YOUR OBJECTS (Deployments, Services, Secrets...)
+    kubectl ──HTTPS──► API server door ──► stored in etcd                  ✅ full access
+    (AKS door: https://<name>-xxxx.hcp.<region>.azmk8s.io:443)
+
+ 2. CLUSTER SETTINGS (version, node pools, network, who may use the door)
+    az aks / portal / Terraform ──► Azure Resource Manager ──► Azure applies  ✅ Azure's options only
+
+ 3. CONTROL PLANE INTERNALS (API server flags/files, etcd disk, restarts)
+    SSH ──✖                                                                 ❌ hidden
+```
+
+- Your objects are **data** the API server stores, not the control plane's config: full control on AKS and k3s alike.
+- Cluster settings: `az aks upgrade ...`, `az aks update --api-server-authorized-ip-ranges ...`: you choose among Azure's options, Azure does the change.
+- **kubeconfig** = API server address + your credentials. AKS: `az aks get-credentials -g <rg> -n <name>` writes `~/.kube/config`. k3s (K1.4): copy `/etc/rancher/k3s/k3s.yaml` from k8s-cp to k8s-dev. On k3s you also have level 3 (SSH, logs, restart).
+- Bank analogy: the app (kubectl), account settings in the app (az aks), the vault (internals: never).
