@@ -5,7 +5,7 @@
 
 **Where things are**
 - Step-by-step build plan (K0–K8): [program.html](program.html)
-- Build log of the current phase: [phase-K0-containers.md](phase-K0-containers.md)
+- Build logs: [phase-K0-containers.md](phase-K0-containers.md) ✅, [phase-K1-cluster.md](phase-K1-cluster.md) (current)
 - Lessons: [lessons/](lessons/)
 - This file: the big picture and **every decision taken, with its reason**
 
