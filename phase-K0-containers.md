@@ -256,3 +256,24 @@ Split in two to keep sessions small:
  └────────────────────────────────────────────────────────┘
  published: rides-api, driver-location     hidden: postgres, redis
 ```
+
+### Incident: Docker Hub pull at ~25 KB/s (2026-12-22)
+`docker compose up` pulled `postgres:16-alpine` at 57 MB in 39 min (redis took 5.5 min).
+
+| Test from k8s-dev | Result | Meaning |
+|---|---|---|
+| `curl` 20 MB from speed.cloudflare.com | **33.9 MB/s** | VM internet + Hyper-V network fine |
+| Docker Hub pull | ~25 KB/s | Docker Hub delivery slow from here, right now |
+
+**Fix: pull the official image from a mirror, then tag it with its normal name**
+```bash
+# Google's cache of Docker Hub (AWS: public.ecr.aws/docker/library/postgres:16-alpine)
+docker pull mirror.gcr.io/library/postgres:16-alpine
+
+# Second name for the same image, so compose.yaml finds "postgres:16-alpine"
+docker tag mirror.gcr.io/library/postgres:16-alpine postgres:16-alpine
+```
+
+**Surprise:** the mirror pull printed no layer lines and finished instantly. Layers are identified by **content digest (sha256)**, not by registry: the interrupted Docker Hub pull had already saved most layers, and the mirror serves the exact same ones, so Docker only fetched what was missing.
+
+**Lesson:** when a pull is slow, measure first (VM internet vs registry). Registries are interchangeable for official images; in K6/K7 we push our own images to a registry we control (GHCR / Azure Container Registry), partly for this reason.
