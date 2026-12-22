@@ -2,6 +2,8 @@
 
 Program: [program.html](program.html) · Previous: [phase-K0-containers.md](phase-K0-containers.md) · Decisions: [rideops-project.md](rideops-project.md)
 
+**Read first:** [lessons/08-kubernetes-fundamentals.md](lessons/08-kubernetes-fundamentals.md) (sections 1–6 before starting).
+
 **Milestone:** an empty cluster, `kubectl get nodes` shows 3 nodes `Ready`.
 
 ```
