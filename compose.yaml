@@ -35,6 +35,8 @@ services:
   rides-api:
     build: ./services/rides-api
     image: rideops/rides-api:dev
+    # If the process crashes, Docker starts it again (not after "docker compose stop")
+    restart: unless-stopped
     ports:
       - "3000:3000"   # VM port 3000 -> container port 3000
     environment:
@@ -50,16 +52,24 @@ services:
   dispatch:
     build: ./services/dispatch
     image: rideops/dispatch:dev
+    restart: unless-stopped
     environment:
       REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgres://rideops:${POSTGRES_PASSWORD:-rideops-dev}@postgres:5432/rides
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
+      # rides-api creates the "rides" table at startup; dispatch updates it
+      rides-api:
+        condition: service_started
     # No ports: a worker nobody calls
 
   driver-location:
     build: ./services/driver-location
     image: rideops/driver-location:dev
+    restart: unless-stopped
     ports:
       - "8000:8000"
     environment:
