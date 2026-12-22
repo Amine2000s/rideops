@@ -110,3 +110,30 @@ If Redis restarts, drivers re-send their position within seconds. If Postgres lo
  environment: DATABASE_URL...         →   ConfigMap + Secret (K3)
  depends_on + healthcheck             →   readiness/liveness probes + retries (K3)
 ```
+
+## Questions I asked
+
+**What does `-d` do in `docker compose up -d`?** (2026-12-22)
+`-d` = **detached**: start the containers in the background and give the terminal back.
+
+```
+ docker compose up                          docker compose up -d
+ logs of all services scroll live           "✔ Started" lines, then the prompt is back
+ terminal busy                              containers keep running on their own
+ Ctrl+C → STOPS all containers (SIGTERM)    Ctrl+C / closing SSH does nothing to them
+```
+
+Detached containers belong to the Docker daemon, not your terminal, so they survive closing the terminal or SSH. Read their logs separately:
+
+```bash
+# Last 20 lines of every service
+docker compose logs --tail 20
+
+# Follow live (Ctrl+C stops following, not the containers)
+docker compose logs -f
+
+# Only one service
+docker compose logs -f dispatch
+```
+
+Same flag as `docker run -d` for a single container.
