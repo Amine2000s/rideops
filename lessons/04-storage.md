@@ -252,6 +252,28 @@ Kubernetes is built for things that can be killed and moved; a database is tied 
 
 App Service → AKS migrations usually move the **apps** into the cluster and keep the database **managed outside**. RideOps does the same: K0.5 container (dev) → K3 Postgres on its own VM (outside the cluster) → K7 Azure Database for PostgreSQL. CloudNativePG = optional extra later.
 
+**But if we mount volumes in Kubernetes, deleting and recreating the database won't hurt the data, right?** (2026-12-22)
+
+Right for that case: a **PersistentVolumeClaim** keeps the data when the pod dies; the new pod gets the same volume. But surviving a pod restart is one problem among several:
+
+```
+ local disk (k3s local-path)               network disk (Azure Disk in AKS)
+ node w1 ── disk with the data             node w1 ──┐
+   ✖ node dies                               ✖ dies  │ disk detached...
+   → data stuck on w1                      node w2 ◄─┘ ...attached to w2
+   → Postgres can't start elsewhere        → works, but minutes, same zone only
+```
+
+| Problem | Does a volume (PVC) solve it? |
+|---|---|
+| Pod deleted or restarted | ✅ Yes |
+| Node dies | ⚠️ Network disk: yes, slowly. Local disk: no |
+| Bad `DELETE`, corruption | ❌ A volume keeps the damaged data: you need **backups** (tested restores) |
+| Downtime during failover | ❌ One disk = one Postgres (two writers corrupt it). HA = replica with its own disk + replication + operator |
+| Major version upgrade (16 → 17) | ❌ Data file format changes: needs a migration step |
+
+Volumes make data **survive**: necessary, not enough. Backups, failover and upgrades are the hard part that managed databases or operators handle. K3's break tests (delete the DB pod, stop a node) show it.
+
 ## Rules to keep
 
 1. The image never holds your data; the writable layer dies with the container.
