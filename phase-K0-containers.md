@@ -8,7 +8,7 @@ Program: [program.html](program.html) · Lessons: [00 – Kubernetes big picture
 - [x] K0.1 – VM `k8s-dev` (10.10.0.69, 2 CPU, up to 2 GB) + Docker from Docker's apt repo, `hello-world` OK (2026-12-01)
 - [x] K0.2 – Nginx in a container; find it as a Linux process; namespaces; kill it from the host (2026-12-05)
 - [x] K0.3 – Dockerfile for `rides-api` (multi-stage, non-root, small) (2026-12-07, lock file pushed from k8s-dev)
-- [ ] K0.4 – `dispatch` + `driver-location` images (in progress: `dispatch` written, production Dockerfile; see [lesson 03](lessons/03-layers-and-multi-stage.md))
+- [ ] K0.4 – `dispatch` + `driver-location` images (`dispatch` ✅ 2026-12-22, 50 MB, uid 1000, stops in 0.2 s with exit 0; `driver-location` ⬜)
 - [ ] K0.5 – Everything + Postgres + Redis with Docker Compose
 
 **Done when:** `docker compose up` → request a ride with `curl`, a driver gets assigned.
@@ -167,3 +167,40 @@ Read only the end of each line: `net -> 'net:[4026532164]'` = type + ID. Same ID
 - `RUN` executes **only at build time** (in a throwaway build container); `docker run` only runs `CMD`. A `RUN sleep` layer is 0 B: only file changes are kept.
 - The build cache is shared by every build on this machine, survives reboots, and is local (CI starts empty). Images, containers and build cache are three different things on disk (`docker system df`).
 - `time`: `real` = clock time; `user`/`sys` ≈ 0 because the `docker` CLI just waits while `dockerd`/BuildKit does the work.
+
+## K0.4 – dispatch: Python worker, production image (2026-12-22)
+
+Went straight to the production multi-stage Dockerfile (the naive build was stopped: downloading the full `python:3.12.8` base, ~1 GB, took too long, which was itself the lesson). Theory: [lesson 03](lessons/03-layers-and-multi-stage.md).
+
+```
+ STAGE 1: build (python:3.12.8-slim)        STAGE 2: runtime (python:3.12.8-slim)
+ python -m venv /venv                       useradd app (uid 1000)
+ pip install -r requirements.txt ─► /venv ─► COPY --from=build /venv
+                                            COPY worker.py, USER app
+                                            CMD ["python", "worker.py"]  ─► dispatch:v1
+```
+
+| Check | Command | Result |
+|---|---|---|
+| Build time | `docker build -t dispatch:v1 .` | 22.4 s (10 s of it downloading the slim base: 4 layers, ~45 MB) |
+| Size | `docker images dispatch` | **50 MB** content, 207 MB on disk |
+| Logs right away | `docker logs dispatch` | `starting` with `pid 1`, `uid 1000`, then one ride every 2 s ✅ (`PYTHONUNBUFFERED=1`) |
+| Not root | `docker exec dispatch id` | `uid=1000(app)` ✅ |
+| Stop time | `time docker stop dispatch` | **0.175 s** ✅ (no 10 s wait) |
+| Exit code | `docker inspect -f '{{.State.ExitCode}}'` | **0** ✅ (not 137) |
+| Clean shutdown | `docker logs --tail 3` | `shutting down` (SIGTERM) → `stopped cleanly` ✅ |
+
+**What I noticed in the build output:** `[build ...]` and `[runtime ...]` lines are mixed. BuildKit runs both stages **at the same time** until `runtime` needs `/venv` (`COPY --from=build`), then waits for `build` to finish.
+
+```
+ build:    FROM ─ WORKDIR ─ venv ─ COPY req ─ pip install ─┐
+ runtime:  FROM ─ useradd ─ WORKDIR ───────────(waits)─────┴─ COPY --from=build ─ COPY worker.py
+```
+
+**Why the stop took 0.175 s and not up to 2 s:** the loop waits with `stopping.wait(2)`, not `sleep(2)`. The SIGTERM handler sets the event, which wakes the wait at once.
+
+### Mistake made (and what it taught)
+Typed `docker run -d --name dispatch dispatch:v&` (a `&` instead of `1`):
+- `&` at the end of a shell line = **run this command in the background** (job `[1] 1831`).
+- The tag became `dispatch:v`, which doesn't exist locally, so Docker tried to **pull it from Docker Hub**: "pull access denied … repository does not exist". → Exit 125 = Docker itself failed before starting any container.
+- Lesson: "Unable to find image locally" + "pull access denied" almost always means **a typo in the image name or tag**.
