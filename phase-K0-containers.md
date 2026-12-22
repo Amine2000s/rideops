@@ -2,7 +2,7 @@
 
 **Goal:** all of RideOps runs in containers on one VM (`k8s-dev`).
 **Status:** 🟡 In progress
-Program: [program.html](program.html) · Lessons: [00 – Kubernetes big picture](lessons/00-kubernetes-big-picture.html), [01 – Containers mind map](lessons/01-containers-mindmap.html), [02 – Docker experimentation](lessons/02-docker-experimentation.md), [03 – Layers and multi-stage](lessons/03-layers-and-multi-stage.md)
+Program: [program.html](program.html) · Lessons: [00 – Kubernetes big picture](lessons/00-kubernetes-big-picture.html), [01 – Containers mind map](lessons/01-containers-mindmap.html), [02 – Docker experimentation](lessons/02-docker-experimentation.md), [03 – Layers and multi-stage](lessons/03-layers-and-multi-stage.md), [04 – Storage](lessons/04-storage.md)
 
 ## Checklist
 - [x] K0.1 – VM `k8s-dev` (10.10.0.69, 2 CPU, up to 2 GB) + Docker from Docker's apt repo, `hello-world` OK (2026-12-01)

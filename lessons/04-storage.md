@@ -1,0 +1,162 @@
+# Lesson 04 – Storage: where container data lives, and how to keep it
+
+> Explored 2026-12-22, just before K0.5 (Compose with Postgres + Redis). Hands-on version: [lesson 02, chapter 6](02-docker-experimentation.md#6-storage-where-data-survives).
+
+**What you'll be able to explain after this lesson**
+- Why a container's data disappears when the container is removed
+- What a mount is, and the 3 kinds: named volume, bind mount, tmpfs
+- Where each one physically lives on the VM
+- Which one each RideOps service needs, and what changes in Kubernetes
+
+---
+
+## 1. The problem: containers forget
+
+In K0.5, Postgres stores every ride. One day you upgrade it: remove the container, start a new one from a newer image. **All rides are gone.** Nothing crashed. The data simply lived in the container, and you removed the container.
+
+## 2. Why: the writable layer
+
+From [lesson 03](03-layers-and-multi-stage.md): an image is a stack of **read-only** layers. When a container starts, Docker adds one thin **writable layer** on top. Every file the container creates or changes lands there.
+
+```
+ container pg                                    on the VM's disk
+ ┌───────────────────────────────┐
+ │ writable layer  (pg's own)    │ ◄── rides table written here ──► /var/lib/docker/... (per container)
+ ├───────────────────────────────┤
+ │ postgres:16-alpine layers     │ ◄── read-only, shared by every container of this image
+ └───────────────────────────────┘
+
+ docker rm pg  ═══►  the writable layer is deleted  ═══►  the rides are deleted
+```
+
+- The writable layer **belongs to one container**. Remove the container, and it goes with it.
+- A new container from the same image starts with a **new, empty** writable layer.
+- So: **the image never contains your data**, and the container is disposable.
+
+> This is on purpose. Containers are meant to be thrown away and replaced (upgrades, crashes, scaling). Data you care about must live **outside** them.
+
+## 3. The fix: a mount
+
+A **mount** attaches storage from **outside** the container at a **path inside** it. Reads and writes to that path go to the outside storage, not the writable layer.
+
+```
+ container pg (v1)                         container pg (v2, after the upgrade)
+ ┌───────────────────────────┐             ┌───────────────────────────┐
+ │ writable layer            │             │ writable layer (new)      │
+ │ /var/lib/postgresql/data ─┼──┐       ┌──┼─ /var/lib/postgresql/data │
+ ├───────────────────────────┤  │       │  ├───────────────────────────┤
+ │ image layers              │  │       │  │ image layers              │
+ └───────────────────────────┘  │       │  └───────────────────────────┘
+                                ▼       ▼
+                         ┌──────────────────────┐
+                         │ volume "pgdata"      │  ◄── survives docker rm,
+                         │ ride 42 is here      │      attached to the next container
+                         └──────────────────────┘
+```
+
+```bash
+# The same Postgres, with its data folder on a named volume "pgdata"
+docker run -d --name pg -e POSTGRES_PASSWORD=lab -v pgdata:/var/lib/postgresql/data postgres:16-alpine
+```
+
+`-v NAME:PATH` = "put volume NAME at PATH inside the container". Remove the container, start a new one with the **same** `-v`, and the data is back.
+
+## 4. The three kinds of mount
+
+```
+ VM k8s-dev
+ ├── /var/lib/docker/volumes/pgdata/_data   ◄── NAMED VOLUME   (Docker manages it)
+ ├── /home/server/rideops/config            ◄── BIND MOUNT     (any folder YOU choose)
+ └── RAM                                    ◄── TMPFS          (memory only, gone at stop)
+          ▲              ▲              ▲
+          │              │              │
+     ┌────┴──────────────┴──────────────┴────┐
+     │ container: /var/lib/postgresql/data   │
+     │            /etc/app/config            │
+     │            /tmp                       │
+     └───────────────────────────────────────┘
+```
+
+| | Named volume | Bind mount | tmpfs |
+|---|---|---|---|
+| **Syntax** | `-v pgdata:/path` | `-v /home/server/x:/path` or `-v "$PWD":/path` | `--tmpfs /path` |
+| **Lives in** | `/var/lib/docker/volumes/<name>/_data` | Any folder you choose on the VM | RAM |
+| **Managed by** | Docker (`docker volume ls/inspect/rm`) | You (normal files) | Nobody, it vanishes |
+| **Survives `docker rm`** | ✅ | ✅ (it's your folder) | ❌ |
+| **Starts with** | The image's files at that path (if empty) | Whatever is in your folder (hides the image's files) | Empty |
+| **Use for** | Data the **app owns**: databases, uploads | Files **you** edit: source code, config | Temporary or secret scratch files |
+
+> **Rule of thumb (from the Docker docs):** if the application owns the data, use a volume. If you own the files and edit them on the host, use a bind mount. Add `:ro` to make either **read-only** for the container (`-v ./nginx.conf:/etc/nginx/nginx.conf:ro`).
+
+**How Docker tells them apart in `-v`:** a source starting with `/` or `.` is a **path** (bind mount); a plain word is a **volume name**.
+
+## 5. The surprise: anonymous volumes
+
+The Postgres image's own Dockerfile says `VOLUME /var/lib/postgresql/data`. If you **don't** pass `-v` for that path, Docker still creates a volume, with a **random name** like `3f9a1c...`, one per container.
+
+```
+ docker run postgres   →  volume 3f9a1c… (anonymous)
+ docker rm  pg         →  container gone, volume 3f9a1c… STAYS (orphaned)
+ docker run postgres   →  NEW volume 8b27e4… (empty), the old data sits unused in 3f9a1c…
+```
+
+So the data wasn't destroyed in the "upgrade", it was **left in a volume nobody can find**, which also fills the disk.
+
+```bash
+# See them: long random names
+docker volume ls
+
+# Remove volumes no container uses (careful: also deletes data you might want)
+docker volume prune
+```
+
+> **Rule:** always **name** the volume for any data folder you care about.
+
+## 6. Lifecycle: volumes outlive containers
+
+| Command | Containers | Named volumes | Anonymous volumes |
+|---|---|---|---|
+| `docker rm pg` | removed | kept | kept (orphaned) |
+| `docker rm -v pg` | removed | kept | removed |
+| `docker volume rm pgdata` | – | removed (refused if a container uses it) | – |
+| `docker compose down` | removed | kept | kept |
+| `docker compose down --volumes` | removed | **removed** | removed |
+
+Deleting data always needs an **explicit** command. That's deliberate: losing a database by accident is much worse than leaving a folder behind.
+
+## 7. Permissions: who owns the files?
+
+Inside a mount, files keep **numeric** owners (UIDs). A container running as root (UID 0) writes root-owned files into your bind-mounted folder; then your user `server` (UID 1000) can't edit or delete them without `sudo`. Our images run as **UID 1000**, the same number as `server` on the VM, so files they write in a bind mount belong to you. (More in lesson 02, chapter 9.)
+
+## 8. RideOps: who needs storage?
+
+| Service | Stateful? | Storage in K0.5 (Compose) |
+|---|---|---|
+| `rides-api`, `dispatch`, `driver-location` | **No**: they keep nothing that must survive | None. Kill them, start new ones, nothing lost |
+| **Postgres** (rides) | **Yes**: the source of truth | Named volume `pgdata` |
+| **Redis** (queue, driver positions) | Short-lived data, rebuilt quickly | None at first (a volume is optional) |
+
+This split matters: **stateless** services can be copied, moved and scaled freely; **stateful** ones need their storage to follow them.
+
+## 9. ☸️ Kubernetes link
+
+```
+ Docker (K0.5)                       Kubernetes (K3)
+ named volume pgdata          →      PersistentVolume (the actual disk)
+ -v pgdata:/var/lib/...       →      PersistentVolumeClaim (a pod's request: "I need 5 Gi")
+ the VM's disk                →      a node's disk (k3s local-path) or a cloud disk (Azure Disk in AKS)
+```
+
+A volume on **one node's** local disk ties the Pod to that node: if the node dies, the data is stuck there. That's one big reason RideOps keeps Postgres **on its own VM** (`k8s-db`, K3) and on **Azure Database for PostgreSQL** in K7, instead of inside the cluster.
+
+## Questions I asked
+
+**Can you explain storage to me?** (2026-12-22, instead of running chapter 6) → this whole lesson. The short version: containers are disposable, their writable layer dies with them, so anything worth keeping goes in a mount outside the container, and for databases that means a **named** volume.
+
+## Rules to keep
+
+1. The image never holds your data; the writable layer dies with the container.
+2. Data worth keeping goes in a mount, outside the container.
+3. App-owned data → named volume. Files you edit → bind mount (`:ro` if only read).
+4. Always name the volume; anonymous ones get lost.
+5. Deleting a volume is always explicit (`docker volume rm`, `down --volumes`).
