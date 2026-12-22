@@ -291,3 +291,15 @@ rideops-rides-api-1         rides-api         Up 40 seconds             0.0.0.0:
 - **Order worked:** data services up 46 s, apps 40 s: the apps waited ~6 s for the healthchecks (`depends_on: service_healthy`).
 - **PORTS:** `0.0.0.0:3000->3000` = published on every VM card (also reachable from Windows at 10.10.0.69:3000). `5432/tcp` alone = listening **inside** only. dispatch: no port.
 - **`docker-entrypoint.s…`:** the node/postgres images have an ENTRYPOINT script that runs first, then `exec`s the CMD, so `node` replaces it as PID 1 and SIGTERM still reaches it.
+
+### K0.5a checks ✅ (2026-12-22)
+| Check | Result |
+|---|---|
+| Names from inside `driver-location` (`getent hosts`) | `postgres 172.18.0.2`, `redis 172.18.0.3`, `rides-api 172.18.0.5` (172.18 = Compose's own network; docker0 default is 172.17) |
+| Connect by name | `postgres:5432 reachable` ✅, no `-p` needed |
+| Listening on the VM (`ss -ltnp`) | 3000 and 8000 by **docker-proxy** (the helper behind `-p`); **no 5432** ✅ |
+| `/health` on 3000 and 8000 | both `pid 1`, `uid 1000` ✅ |
+| `docker compose logs` | all 5 services, prefixed `service-1 |` |
+| Network / volume | `rideops_default`, `rideops_pgdata` (project name prefix) |
+
+**Postgres "database system was shut down" right before "ready"**: normal on the **first** start only. The image creates the database and user with a temporary internal server, stops it, then starts for real. Next starts skip it: the data is already in the volume.
