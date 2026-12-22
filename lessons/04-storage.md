@@ -186,6 +186,41 @@ docker exec m1 grep -E ' / | /data ' /proc/mounts
 docker rm -f m1 && docker volume rm demo
 ```
 
+**And what is binding?** A special mount: instead of plugging in a **disk**, you plug in an **existing folder**, so the same files appear at a second path. No copy, two doors.
+
+```
+ normal mount                          bind mount
+ a DEVICE  ──► a folder                a FOLDER ──► another folder
+ /dev/sdb1 ──► /data                   /home/server/notes ──► /backup/notes
+```
+
+```bash
+# Linux, without Docker: bind ~/a onto ~/b
+mkdir -p ~/a ~/b && echo "hello" > ~/a/file.txt
+sudo mount --bind ~/a ~/b
+ls ~/b
+
+# Write through ~/b, read in ~/a: same file
+echo "written via b" >> ~/b/file.txt
+cat ~/a/file.txt
+
+# Unplug: ~/b empty again, ~/a keeps everything
+sudo umount ~/b
+ls ~/b ~/a
+rm -rf ~/a ~/b
+```
+
+In Docker, `-v ~/rideops/config:/data` binds **your** folder onto `/data`. **A named volume is also a bind under the hood**: Docker binds `/var/lib/docker/volumes/pgdata/_data` into the container. The difference is who picks and manages the folder:
+
+| | Bind mount | Named volume |
+|---|---|---|
+| Which folder? | **You** choose | **Docker** chooses (`/var/lib/docker/volumes/<name>/_data`) |
+| Referred to by | Its path | A name |
+| At first | Shows your folder, **hiding** the image's files at that path | Filled with the image's files at that path |
+| Good for | Code, config you edit | Databases, app data |
+
+Watch out: a bind mount hides what the image had at that path, and files keep their UID (why our images run as UID 1000 = `server`).
+
 ## Rules to keep
 
 1. The image never holds your data; the writable layer dies with the container.
