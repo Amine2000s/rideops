@@ -9,7 +9,7 @@ Program: [program.html](program.html) · Lessons: [00 – Kubernetes big picture
 - [x] K0.2 – Nginx in a container; find it as a Linux process; namespaces; kill it from the host (2026-12-05)
 - [x] K0.3 – Dockerfile for `rides-api` (multi-stage, non-root, small) (2026-12-07, lock file pushed from k8s-dev)
 - [x] K0.4 – `dispatch` + `driver-location` images (2026-12-22: 50 MB and 55 MB, uid 1000, clean SIGTERM stop, exit 0)
-- [ ] K0.5 – Everything + Postgres + Redis with Docker Compose (in progress: K0.5a compose.yaml written)
+- [ ] K0.5 – Everything + Postgres + Redis with Docker Compose (K0.5a ✅ 2026-12-22: 5 containers, names, hidden DB, volume kept; K0.5b wire the code ⬜)
 
 **Done when:** `docker compose up` → request a ride with `curl`, a driver gets assigned.
 
@@ -303,3 +303,11 @@ rideops-rides-api-1         rides-api         Up 40 seconds             0.0.0.0:
 | Network / volume | `rideops_default`, `rideops_pgdata` (project name prefix) |
 
 **Postgres "database system was shut down" right before "ready"**: normal on the **first** start only. The image creates the database and user with a temporary internal server, stops it, then starts for real. Next starts skip it: the data is already in the volume.
+
+### K0.5a: `docker compose down` ✅
+- Removal order: rides-api, dispatch, driver-location first, then postgres and redis: **`depends_on` in reverse**, so no app loses its database while running.
+- Each container removed in **0.2–0.5 s**: clean SIGTERM handling (K0.3/K0.4); otherwise 10 s each.
+- Network `rideops_default` removed, volume **`rideops_pgdata` kept** (only `down --volumes` deletes it).
+- `git status --short` empty on k8s-dev: no local edits to `compose.yaml`.
+
+**K0.5a done.** Next: K0.5b, wire the code (rides-api → Postgres + Redis queue, dispatch ← Redis, driver-location → Redis).
