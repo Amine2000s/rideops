@@ -9,7 +9,7 @@ Program: [program.html](program.html) · Lessons: [00 – Kubernetes big picture
 - [x] K0.2 – Nginx in a container; find it as a Linux process; namespaces; kill it from the host (2026-12-05)
 - [x] K0.3 – Dockerfile for `rides-api` (multi-stage, non-root, small) (2026-12-07, lock file pushed from k8s-dev)
 - [x] K0.4 – `dispatch` + `driver-location` images (2026-12-22: 50 MB and 55 MB, uid 1000, clean SIGTERM stop, exit 0)
-- [ ] K0.5 – Everything + Postgres + Redis with Docker Compose (K0.5a ✅ 2026-12-22: 5 containers, names, hidden DB, volume kept; K0.5b wire the code ⬜)
+- [x] K0.5 – Everything + Postgres + Redis with Docker Compose (2026-12-22: one ride through all 5 containers in 10 ms; rides survive restart)
 
 **Done when:** `docker compose up` → request a ride with `curl`, a driver gets assigned.
 
@@ -346,3 +346,21 @@ Drivers: d1 (48.8566, 2.3522), d2 (48.8600, 2.3600, ~0.6 km away), d3 (48.9000, 
 | `LLEN rides:queue` | empty | `0` |
 
 **Matching latency: 10 ms** (`createdAt 20:43:46.614` → `assignedAt .624`), across two services and Redis. BRPOP: dispatch was already blocked waiting, so the ride was handed over the instant LPUSH added it. No polling delay.
+
+### K0.5b: full restart test ✅
+`docker compose down` then `docker compose up -d` (Postgres + Redis `Healthy` at ~6 s, then the 3 apps `Started`).
+
+| | Storage | After restart |
+|---|---|---|
+| Ride 1 (Postgres) | named volume `rideops_pgdata` | still `assigned` to d1 ✅ |
+| Drivers (Redis) | **anonymous** volume (the redis image declares `VOLUME /data`) | `(empty array)`, `/locations` → `[]` |
+
+Why Redis lost them: the new Redis container got a **new** anonymous volume; the old one was left behind with a random name (`docker volume ls`). Exactly the trap from [lesson 04](lessons/04-storage.md) section 5. Fine for positions (drivers re-ping within seconds), wrong for anything that matters → name volumes you want to keep.
+
+## ✅ K0 complete (2026-12-22)
+- 3 production images: rides-api (Node, 54 MB), dispatch (Python worker, 50 MB), driver-location (Python web, 55 MB): multi-stage, non-root, clean SIGTERM shutdown.
+- 5 containers with Compose: DNS by name, only 3000/8000 published, healthchecks + startup order, data in a named volume.
+- One ride flows rider → rides-api → Postgres + Redis queue → dispatch → nearest driver in 10 ms.
+- Lessons 03–06: layers & multi-stage, storage, networking, the RideOps flow.
+
+**Next: K1, the k3s cluster** (k8s-cp .60, k8s-w1 .61, k8s-w2 .62).
