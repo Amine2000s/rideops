@@ -11,8 +11,9 @@ import json
 import math
 import os
 import random
+import signal
 import socket
-import time
+import threading
 import uuid
 from datetime import datetime, timezone
 
@@ -69,7 +70,22 @@ def nearest_driver(pickup):
     )
 
 
+# Set when Docker or Kubernetes asks us to stop
+stopping = threading.Event()
+
+
+def on_stop_signal(signum, _frame):
+    """SIGTERM/SIGINT handler: finish the current ride, then leave the loop."""
+    log("shutting down", signal=signal.Signals(signum).name)
+    stopping.set()
+
+
 def main():
+    # Without these handlers, Python as PID 1 would ignore SIGTERM:
+    # docker stop would wait 10 s, then SIGKILL (exit 137)
+    signal.signal(signal.SIGTERM, on_stop_signal)
+    signal.signal(signal.SIGINT, on_stop_signal)
+
     log(
         "starting",
         hostname=socket.gethostname(),
@@ -77,14 +93,16 @@ def main():
         uid=os.getuid(),
         interval_s=INTERVAL_SECONDS,
     )
-    while True:
+    while not stopping.is_set():
         ride = next_ride()
         driver = nearest_driver(ride["pickup"])
         km = distance_km(
             ride["pickup"]["lat"], ride["pickup"]["lng"], driver["lat"], driver["lng"]
         )
         log("ride dispatched", ride_id=ride["id"], driver_id=driver["id"], km=round(km, 2))
-        time.sleep(INTERVAL_SECONDS)
+        # Like sleep(), but wakes up at once if a stop signal arrives
+        stopping.wait(INTERVAL_SECONDS)
+    log("stopped cleanly")
 
 
 if __name__ == "__main__":
