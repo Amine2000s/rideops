@@ -50,7 +50,7 @@
 | 2026-12-22 | **Known weak spots kept on purpose** (a ride can be lost if dispatch crashes mid-way; two dispatchers could pick the same driver) | Material for game days ([lesson 06](lessons/06-rideops-flow.md)) |
 | 2026-12-22 | **Exact versions pinned** (base images, npm lock file, pip packages); **Docker Hub mirror** (`mirror.gcr.io`) if Docker Hub is slow | Repeatable builds; Docker Hub was at ~25 KB/s while the VM had 34 MB/s |
 | 2026-12-22 | **Azure = Pluralsight Azure cloud sandbox**, not a free account | Free, no $200 / 30-day clock. Limits: one given resource group (no new ones), AKS max 3 clusters × 3 nodes, AKS's node resource group not visible, sandbox is temporary and wiped → everything must be scripted / Terraform. Check Flexible Server + Managed Redis are allowed before K7 |
-| 2026-12-22 | **K1 stays on the laptop** (k3s on 3 VMs), plus a 30-min AKS comparison in the sandbox at the end of K1 | Only k3s shows the control plane (install, join token, logs, a node dying); AKS hides it. Manifests are identical, so K2–K6 can move to AKS if laptop RAM gets too tight |
+| 2026-12-22 | **K1–K6 on the laptop** (k3s on 3 VMs); **K7 + the game day in the Pluralsight sandbox**; a 30-min AKS comparison at the end of K1 | Only k3s shows the control plane; K2–K6 build on each other for weeks, but the sandbox is wiped every 4 h; a wiped-every-session sandbox is ideal for Terraform (K7). Confirmed after reading the sandbox limits |
 
 ---
 
