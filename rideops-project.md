@@ -49,6 +49,8 @@
 | 2026-12-22 | **Redis list as the ride queue** (LPUSH / BRPOP) and **Redis GEO set** for the nearest driver | Simple, instant hand-over (10 ms measured); KEDA can scale dispatch on the queue length in K5 |
 | 2026-12-22 | **Known weak spots kept on purpose** (a ride can be lost if dispatch crashes mid-way; two dispatchers could pick the same driver) | Material for game days ([lesson 06](lessons/06-rideops-flow.md)) |
 | 2026-12-22 | **Exact versions pinned** (base images, npm lock file, pip packages); **Docker Hub mirror** (`mirror.gcr.io`) if Docker Hub is slow | Repeatable builds; Docker Hub was at ~25 KB/s while the VM had 34 MB/s |
+| 2026-12-22 | **Azure = Pluralsight Azure cloud sandbox**, not a free account | Free, no $200 / 30-day clock. Limits: one given resource group (no new ones), AKS max 3 clusters × 3 nodes, AKS's node resource group not visible, sandbox is temporary and wiped → everything must be scripted / Terraform. Check Flexible Server + Managed Redis are allowed before K7 |
+| 2026-12-22 | **K1 stays on the laptop** (k3s on 3 VMs), plus a 30-min AKS comparison in the sandbox at the end of K1 | Only k3s shows the control plane (install, join token, logs, a node dying); AKS hides it. Manifests are identical, so K2–K6 can move to AKS if laptop RAM gets too tight |
 
 ---
 
@@ -85,7 +87,7 @@ K phases = the hands-on steps in [program.html](program.html). Letter phases = t
 | K4 | A | Ingress + TLS | Traefik (k3s), cert-manager | Application Gateway / ingress controller | GKE Ingress / Gateway |
 | K5 | E | Monitoring + scaling | VictoriaMetrics, VictoriaLogs, Grafana, HPA, KEDA, k6, one SLO | Managed Prometheus + Grafana, Container Insights | Managed Prometheus, Cloud Logging |
 | K6 | D | git push = deploy | GitHub Actions → GHCR, Argo CD | GitHub Actions (OIDC) → ACR | → Artifact Registry (Workload Identity Federation) |
-| K7 | B | Foundation with Terraform | – | Terraform: VNet, private subnets, NAT, AKS, ACR, Flexible Server, Key Vault; remote state in a Storage Account; `destroy` after each session | VPC, Cloud NAT, private GKE, Cloud SQL, state in GCS |
+| K7 | B | Foundation with Terraform | – | Terraform in the **Pluralsight sandbox** (inside its given resource group): VNet, private subnets, NAT, AKS (max 3 nodes), ACR, Flexible Server, Key Vault | VPC, Cloud NAT, private GKE, Cloud SQL, state in GCS |
 | K8 | F | Game day + postmortem | Break things on purpose, write it up | same on AKS | same |
 
 **Bonus phases (after the finish line, optional):**
@@ -119,7 +121,8 @@ K phases = the hands-on steps in [program.html](program.html). Letter phases = t
 ## Cost
 
 - **K0–K6: free**, everything on the laptop.
-- **Azure free account: $200 for 30 days.** Open it only when K7 starts. Budget alert on day 1, `terraform destroy` at the end of every session.
+- **Azure: Pluralsight cloud sandbox** (decided 2026-12-22): free for you, but temporary and wiped, one given resource group, AKS max 3 nodes. Rebuild with scripts / Terraform every session. ([Pluralsight Azure sandbox limits](https://help.pluralsight.com/help/azure-sandbox))
+- Fallback if a needed service isn't allowed in the sandbox: Azure free account ($200 for 30 days), budget alert on day 1, `terraform destroy` after every session.
 - GCP ($300 / 90 days) only if you choose to build the bonus GCP version.
 
 **Interview deliverables:** this repo with the architecture diagram, the decision table, at least one postmortem, and a short demo (kill a node, the app keeps serving).
