@@ -277,3 +277,17 @@ docker tag mirror.gcr.io/library/postgres:16-alpine postgres:16-alpine
 **Surprise:** the mirror pull printed no layer lines and finished instantly. Layers are identified by **content digest (sha256)**, not by registry: the interrupted Docker Hub pull had already saved most layers, and the mirror serves the exact same ones, so Docker only fetched what was missing.
 
 **Lesson:** when a pull is slow, measure first (VM internet vs registry). Registries are interchangeable for official images; in K6/K7 we push our own images to a registry we control (GHCR / Azure Container Registry), partly for this reason.
+
+### K0.5a results: `docker compose ps` (2026-12-22)
+```
+NAME                        SERVICE           STATUS                    PORTS
+rideops-dispatch-1          dispatch          Up 40 seconds
+rideops-driver-location-1   driver-location   Up 40 seconds             0.0.0.0:8000->8000/tcp
+rideops-postgres-1          postgres          Up 46 seconds (healthy)   5432/tcp
+rideops-redis-1             redis             Up 46 seconds (healthy)   6379/tcp
+rideops-rides-api-1         rides-api         Up 40 seconds             0.0.0.0:3000->3000/tcp
+```
+- **Names** = project (folder `rideops`) + service + copy number (`-1`; scaling makes `-2`, `-3`).
+- **Order worked:** data services up 46 s, apps 40 s: the apps waited ~6 s for the healthchecks (`depends_on: service_healthy`).
+- **PORTS:** `0.0.0.0:3000->3000` = published on every VM card (also reachable from Windows at 10.10.0.69:3000). `5432/tcp` alone = listening **inside** only. dispatch: no port.
+- **`docker-entrypoint.s…`:** the node/postgres images have an ENTRYPOINT script that runs first, then `exec`s the CMD, so `node` replaces it as PID 1 and SIGTERM still reaches it.
