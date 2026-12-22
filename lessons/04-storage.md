@@ -153,6 +153,39 @@ A volume on **one node's** local disk ties the Pod to that node: if the node die
 
 **Can you explain storage to me?** (2026-12-22, instead of running chapter 6) → this whole lesson. The short version: containers are disposable, their writable layer dies with them, so anything worth keeping goes in a mount outside the container, and for databases that means a **named** volume.
 
+**What is a mount, exactly?** It's a Linux idea Docker reuses. Windows gives each disk a letter (`C:\`, `D:\`). Linux has **one tree** from `/`, and each storage is **plugged into a folder** of that tree, the **mount point**. After `mount /dev/sdb1 /data`, writing `/data/x.txt` writes to disk 2, though it looks like a normal folder. `/proc` (K0.2) is a mount too: the kernel's live info, not a disk.
+
+```
+ Windows                       Linux
+ C:\  (disk 1)                 /                    ◄── disk 1
+ D:\  (disk 2)                 ├── data/            ◄── disk 2 MOUNTED here
+ E:\  (USB stick)              ├── media/usb/       ◄── USB stick MOUNTED here
+                               └── proc/            ◄── kernel info MOUNTED here
+```
+
+A container has its own tree (mount namespace). `-v` mounts an outside folder onto one path of it; the program writes there as usual and the kernel sends the writes to the VM's folder:
+
+```
+ container's tree                          VM's disk
+ /                    ──────────────►  image layers + writable layer (dies with the container)
+ └── var/lib/postgresql/data ─────────► /var/lib/docker/volumes/pgdata/_data (survives)
+```
+
+```bash
+# The VM's mounts, as a tree
+findmnt
+
+# A container with a volume: what Docker mounted where
+docker run -d --name m1 -v demo:/data alpine:3.20 sleep 300
+docker inspect -f '{{json .Mounts}}' m1
+
+# Inside: /data is its own mount, separate from /
+docker exec m1 grep -E ' / | /data ' /proc/mounts
+
+# Clean up
+docker rm -f m1 && docker volume rm demo
+```
+
 ## Rules to keep
 
 1. The image never holds your data; the writable layer dies with the container.
