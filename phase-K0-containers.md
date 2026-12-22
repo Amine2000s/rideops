@@ -311,3 +311,23 @@ rideops-rides-api-1         rides-api         Up 40 seconds             0.0.0.0:
 - `git status --short` empty on k8s-dev: no local edits to `compose.yaml`.
 
 **K0.5a done.** Next: K0.5b, wire the code (rides-api → Postgres + Redis queue, dispatch ← Redis, driver-location → Redis).
+
+## K0.5b – Wire the code: one ride through all 5 containers (2026-12-22)
+
+```
+ driver's phone ──POST /locations──► driver-location ──GEOADD──► Redis "drivers:geo"
+                                                                       ▲   │
+ rider ──POST /rides──► rides-api ──INSERT (requested)──► Postgres     │   │ GEOSEARCH nearest
+                            │                                ▲         │   │ ZREM (driver busy)
+                            └──LPUSH──► Redis "rides:queue" ─┼─BRPOP──► dispatch
+                                                             └─UPDATE (assigned / no_driver)
+```
+
+| Piece | Redis / Postgres feature | Why |
+|---|---|---|
+| `rides:queue` | Redis **list**: LPUSH left, BRPOP right | First in, first out; BRPOP **waits** for work instead of polling |
+| `drivers:geo` | Redis **GEO set** | "Nearest driver within 10 km" in one command (GEOSEARCH) |
+| `driver:<id>` | Redis **hash** | Last ping + time, for reading back |
+| `rides` table | Postgres | The source of truth: survives restarts (volume `pgdata`) |
+
+Known limitation (on purpose, for K8 game days): BRPOP removes the ride from the queue **before** it's processed. If dispatch crashes in between, that ride is lost (at-most-once). Fix later: BLMOVE to a "processing" list.
