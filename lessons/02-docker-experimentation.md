@@ -149,6 +149,88 @@ docker logs s3
 | Exec form ✅ | `CMD ["node", "dist/server.js"]` | `node` |
 | Shell form ⚠️ | `CMD node dist/server.js` | `/bin/sh -c "node dist/server.js"`, possibly with node as a child |
 
+### 🔬 Deeper: signals, exit codes and PID 1 (explored 2026-12-12)
+
+**Signals aren't only for stopping.** A signal is a notification the kernel delivers to a process: "something happened".
+
+| Signal | # | Sent when… | Typical use |
+|---|---|---|---|
+| **SIGTERM** | 15 | `kill <pid>`, `docker stop`, Kubernetes | "Please shut down cleanly" |
+| **SIGINT** | 2 | **Ctrl+C** | Interrupt, usually stop |
+| **SIGKILL** | 9 | `kill -9` | "Die now". Can't be refused |
+| **SIGHUP** | 1 | Terminal closed | Many servers: **"reload your config"** (`nginx -s reload`) |
+| **SIGSTOP / SIGCONT** | 19 / 18 | `kill -STOP` / `kill -CONT` | **Pause / resume** a process |
+| **SIGCHLD** | 17 | A child process ended | Tells the parent "collect its exit code" |
+| **SIGSEGV** | 11 | Bad memory access | The "Segmentation fault" crash |
+| **SIGUSR1 / SIGUSR2** | 10 / 12 | Whoever sends them | Free for programs to define (nginx: reopen logs) |
+
+```bash
+# The full list of signals with their numbers
+kill -l
+```
+
+**Default action vs handler.** Every signal has a default action (terminate, ignore, pause, crash dump). A program can install a **handler**: its own code that runs instead (`process.on("SIGTERM")` in rides-api, `signal.signal(SIGTERM, ...)` in dispatch, `trap ... TERM` in a shell). **SIGKILL and SIGSTOP can never be handled.**
+
+**Exit codes.** A program that finishes by itself chooses its code (`0` = success). A program **killed by a signal** never chooses, so Docker reports **128 + signal number**: `137` = SIGKILL (9), `143` = SIGTERM (15). `Exited (137)` means "killed with SIGKILL", not "error 137".
+
+**What PID 1 is.** The first process. On the VM it's `systemd`: ancestor of all processes, adopts orphans, collects dead children's exit codes, and **if it dies, the whole system dies**. A container has its own PID namespace, so whatever Docker starts first **is PID 1 there**, and when it exits the container ends.
+
+```bash
+# PID 1 of the whole VM: systemd
+ps -p 1 -o pid,comm
+
+# PID 1 inside a container: whatever you started there
+docker run --rm alpine:3.20 ps
+```
+
+**Why the kernel protects PID 1.** Killing PID 1 kills everything, so the kernel **drops** a signal sent to PID 1 if its **default action** would apply; it's only delivered if PID 1 installed a handler. Sensible for `systemd`, but in a container it applies to programs like `sleep` that were never written to be PID 1. Exception: **SIGKILL sent from outside** (Docker, on the host) is always delivered, so Docker can always force-stop.
+
+```
+s1: sleep is PID 1, no handler
+  docker stop → SIGTERM → kernel: "PID 1, no handler → drop it"
+  10 s later  → SIGKILL (from outside, can't be blocked) → Exited (137)
+
+s2: --init → tini is PID 1, sleep is PID 7
+  docker stop → SIGTERM → tini (has a handler) → forwards to sleep
+  sleep isn't PID 1 → default action → dies → Exited (143)
+
+s3: sh is PID 1 WITH a handler (trap ... TERM)
+  docker stop → SIGTERM → delivered → handler runs → exit 0 → Exited (0)
+```
+
+| | PID 1 | Handler? | What happened | Exit |
+|---|---|---|---|---|
+| `s1` | sleep | ❌ | Dropped → 10 s → SIGKILL | **137** |
+| `s2` | tini | ✅ | Forwarded, sleep died by SIGTERM | **143** |
+| `s3` | sh | ✅ (trap) | Handler ran, exited cleanly | **0** |
+| `rides-api:v1` | node | ✅ | Finished requests, exited | **0** |
+| `dispatch:v1` | python | ✅ | Finished current ride, exited | **0** |
+
+**See it:** pause/resume a process, and read which signals a process handles.
+
+```bash
+# PID 1 is tini (docker-init), sleep has another PID
+docker run -d --init --name s2 alpine:3.20 sleep 1000
+docker exec s2 ps
+
+# PAUSE sleep from the VM: state "T" = stopped
+sudo kill -STOP $(pgrep -f "sleep 1000")
+ps -o pid,stat,cmd -p $(pgrep -f "sleep 1000")
+
+# RESUME it: state back to "S" (sleeping)
+sudo kill -CONT $(pgrep -f "sleep 1000")
+ps -o pid,stat,cmd -p $(pgrep -f "sleep 1000")
+
+# SigCgt = signals with a handler ("caught"): tini has many, sleep has none (all zeros)
+grep SigCgt /proc/$(docker inspect -f '{{.State.Pid}}' s2)/status
+grep SigCgt /proc/$(pgrep -f "sleep 1000")/status
+
+# Clean up
+docker rm -f s2
+```
+
+`SigCgt` is the kernel's own record of a process's handlers, exactly what it checks for PID 1.
+
 ### ☸️ Kubernetes link
 Kubernetes does the same on every rolling update, scale-down and node drain: SIGTERM, then **30 s** (`terminationGracePeriodSeconds`), then SIGKILL. Apps that ignore SIGTERM make every deploy slow and cut requests.
 

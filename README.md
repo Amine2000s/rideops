@@ -5,7 +5,7 @@ A small ride-hailing backend (`rides-api`, `dispatch`, `driver-location` + Postg
 | File | What |
 |---|---|
 | [program.html](program.html) | The build plan, phases K0–K8 |
-| [lessons/](lessons/) | Lessons (open the `.html` files in a browser) |
+| [lessons/](lessons/) | Lessons: `.html` open in a browser, `.md` read on GitHub or in VS Code |
 | [phase-K0-containers.md](phase-K0-containers.md) | Phase K0 log |
 | [rideops-project.md](rideops-project.md) | Full project plan (GCP version, phases A–I) |
 

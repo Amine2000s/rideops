@@ -2,13 +2,13 @@
 
 **Goal:** all of RideOps runs in containers on one VM (`k8s-dev`).
 **Status:** 🟡 In progress
-Program: [program.html](program.html) · Lessons: [00 – Kubernetes big picture](lessons/00-kubernetes-big-picture.html), [01 – Containers mind map](lessons/01-containers-mindmap.html), [02 – Docker experimentation](lessons/02-docker-experimentation.md)
+Program: [program.html](program.html) · Lessons: [00 – Kubernetes big picture](lessons/00-kubernetes-big-picture.html), [01 – Containers mind map](lessons/01-containers-mindmap.html), [02 – Docker experimentation](lessons/02-docker-experimentation.md), [03 – Layers and multi-stage](lessons/03-layers-and-multi-stage.md)
 
 ## Checklist
 - [x] K0.1 – VM `k8s-dev` (10.10.0.69, 2 CPU, up to 2 GB) + Docker from Docker's apt repo, `hello-world` OK (2026-12-01)
 - [x] K0.2 – Nginx in a container; find it as a Linux process; namespaces; kill it from the host (2026-12-05)
 - [x] K0.3 – Dockerfile for `rides-api` (multi-stage, non-root, small) (2026-12-07, lock file pushed from k8s-dev)
-- [ ] K0.4 – `dispatch` + `driver-location` images
+- [ ] K0.4 – `dispatch` + `driver-location` images (in progress: `dispatch` written, production Dockerfile; see [lesson 03](lessons/03-layers-and-multi-stage.md))
 - [ ] K0.5 – Everything + Postgres + Redis with Docker Compose
 
 **Done when:** `docker compose up` → request a ride with `curl`, a driver gets assigned.
