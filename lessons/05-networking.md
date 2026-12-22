@@ -164,4 +164,32 @@ The big change: in Docker, a name points to **one** container. In Kubernetes, a 
 
 ## Questions I asked
 
-*(to be filled as we go)*
+**What does `docker compose exec driver-location getent hosts postgres redis rides-api` mean?** (2026-12-22, K0.5a)
+
+```
+ docker compose exec  driver-location   getent hosts   postgres redis rides-api
+   run a command        in which          the command      what to look up
+   in a running         service's         to run           (3 names)
+   container            container
+```
+
+- `docker compose exec <service>` = `docker exec`, but with the **service name** from `compose.yaml` instead of `rideops-driver-location-1`.
+- `getent` = **get entries** from one of Linux's name databases: `hosts` (name → IP), `passwd` (users), `group`.
+- `getent hosts a b c` prints one `IP  name` line per name found. Result in K0.5a: `172.18.0.2 postgres`, `172.18.0.3 redis`, `172.18.0.5 rides-api`.
+
+```
+ getent hosts postgres
+   1. /etc/hosts in the container            → not there
+   2. DNS server from /etc/resolv.conf       → 127.0.0.11 (Docker's DNS)
+   Docker's DNS: service "postgres" on this network → 172.18.0.2
+```
+
+Why `getent`: `python:slim` has no `ping` or `nslookup`, but `getent` is part of glibc, always present, and uses **the same lookup path as the apps**. If `getent` finds the name, Python's connection will too.
+
+```bash
+# Which DNS server the container asks
+docker compose exec driver-location cat /etc/resolv.conf
+
+# Unknown name: no output, exit code 2 ("not found")
+docker compose exec driver-location getent hosts nosuchservice; echo "exit code: $?"
+```
