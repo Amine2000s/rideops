@@ -37,3 +37,29 @@ Reuses the Linux Hero clone script: `C:\Users\PC\Documents\linux-learn\scripts\h
 
 ### Decision: laptop or AKS directly? (2026-12-22)
 Azure will be the **Pluralsight Azure cloud sandbox** (free, AKS up to 3 clusters × 3 nodes, one given resource group, temporary). Even so, **K1 stays on the laptop**: only a self-installed k3s shows the control plane (install, join token, logs, a node dying); AKS hides it. At the end of K1: a 30-minute AKS comparison in the sandbox (`kubectl get nodes` on both). Full reasoning in the [decision table](rideops-project.md#decisions-with-the-reason).
+
+## Questions I asked
+
+**"The control plane is hidden in AKS" and "understanding it helps troubleshoot AKS": isn't that contradictory?** (2026-12-22)
+No: **hidden = you can't operate it, not that it stops affecting you.**
+
+```
+ AKS
+ ┌──────────── Azure manages (HIDDEN) ───────────┐     ┌──── yours (VISIBLE) ─────────┐
+ │ API server   scheduler   controllers   etcd   │◄───►│ nodes (VMs): kubelet,        │
+ │ no SSH, no logs on disk, no config files      │     │ containerd, your pods        │
+ └───────────────────────────────────────────────┘     └──────────────────────────────┘
+          ▲  every kubectl command still goes to the API server
+```
+
+On AKS you only see the **symptoms**, through `kubectl`; knowing which part does what tells you where to look:
+
+| Symptom on AKS | Hidden part involved | Check |
+|---|---|---|
+| Pod `Pending` | **scheduler**: no node has enough CPU/RAM | `kubectl describe pod` → Events |
+| Node `NotReady` | **kubelet** stopped reporting to the **API server** | node health, kubelet, node ↔ API network |
+| Deleted pod comes back / restart loop | **controllers** reconciling desired state | Deployment, probes, `kubectl get events` |
+| `kubectl` times out | **API server** unreachable (private cluster, IP allow-list) | network path to the API server |
+| Upgrade breaks things | **version skew** control plane ↔ nodes | `kubectl get nodes` versions |
+
+Analogy: a car with a **sealed engine**. You can't open it, but knowing how an engine works lets you read the warning lights and tell the mechanic (Azure support) exactly what's wrong. K1 opens the engine once, on k3s.
