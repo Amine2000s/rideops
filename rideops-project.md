@@ -123,6 +123,25 @@ K phases = the hands-on steps in [program.html](program.html). Letter phases = t
 - **K0–K6: free**, everything on the laptop.
 - **Azure: Pluralsight cloud sandbox** (decided 2026-12-22): free for you, but temporary and wiped, one given resource group, AKS max 3 nodes. Rebuild with scripts / Terraform every session. ([Pluralsight Azure sandbox limits](https://help.pluralsight.com/help/azure-sandbox))
 - Fallback if a needed service isn't allowed in the sandbox: Azure free account ($200 for 30 days), budget alert on day 1, `terraform destroy` after every session.
+
+### Pluralsight Azure sandbox: known limits (searched 2026-12-22)
+Pluralsight's help site blocks automated reading; facts come from search results of their pages. **Verify in the browser before K7.**
+
+| Limit | Detail | Status |
+|---|---|---|
+| Session length | **4 h** (individual); Business plans can extend **+4 h**. An older ACG post says up to 8 h for Business | confirmed / consistent |
+| Lifetime | Wiped at the end of the session → rebuild everything with Terraform each time | confirmed |
+| Concurrency | One sandbox active at a time | confirmed |
+| Resource groups | Only the given one; can't create others (even indirectly, e.g. Network Watcher) | confirmed |
+| AKS | Max 3 clusters × 3 nodes; node resource group not visible; an AKS error message may appear, ignore it | confirmed |
+| Blocked | Add-ons, management groups, SaaS subscriptions | confirmed |
+| PostgreSQL | Allowed sizes listed (e.g. `Standard_B1ms`, `Standard_B2s`, `Standard_D2ds_v5`) → likely supported, small sizes only | likely |
+| Regions, VM sizes, vCPU quota | Not found (a third-party repo says 10 VMs / 10 vCPUs: not from Pluralsight) | unknown |
+| ACR, Redis, Key Vault, role assignments | Not found | unknown |
+
+**Biggest unknown: role assignments.** AKS pulling from ACR (`--attach-acr`) creates one. If blocked → pull images from GHCR instead (K6 pushes there anyway).
+
+Sources: [Azure cloud sandbox](https://help.pluralsight.com/help/azure-sandbox), [Azure cloud sandbox (article)](https://help.pluralsight.com/hc/en-us/articles/24392988447636-Azure-cloud-sandbox), [Hands-on Playground overview](https://help.pluralsight.com/hc/en-us/articles/24564263824404-Hands-on-Playground-overview), [ACG custom sandbox announcement](https://www.pluralsight.com/resources/blog/news/cloud-sandbox-environment).
 - GCP ($300 / 90 days) only if you choose to build the bonus GCP version.
 
 **Interview deliverables:** this repo with the architecture diagram, the decision table, at least one postmortem, and a short demo (kill a node, the app keeps serving).
