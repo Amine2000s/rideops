@@ -6,7 +6,7 @@
 > Diagrams are ASCII on purpose (they render everywhere).
 
 Reading order: sections 1–6 are the must-know core (≈30 min). Sections 7–13 are the objects you'll
-use phase by phase; skim them now, come back when the phase starts. Section 16 is a glossary.
+use phase by phase; skim them now, come back when the phase starts. Section 16 = kubectl commands, section 17 = glossary.
 
 ---
 
