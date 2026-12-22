@@ -1,114 +1,142 @@
-# RideOps – CloudOps portfolio project (GCP)
+# RideOps – CloudOps portfolio project (Azure first, GCP twin)
 
-**Why this exists:** a single project that proves every requirement of a CloudOps Engineer job post (Yassir, Mobility team, GCP). Decided 2026-11-29.
-**The idea:** build a small ride-hailing backend (3–4 microservices), then act as the platform team that operates it for pretend squads: Terraform modules, self-service onboarding, monitoring, game days, postmortems, cost cuts. Every JD line becomes a visible artifact in a repo.
+**Why this exists:** one project that proves every requirement of a CloudOps Engineer job post (Yassir, Mobility team). Decided 2026-11-29.
+**The idea:** build a small ride-hailing backend (3 services + Postgres + Redis), then act as the platform team that runs it: Kubernetes, Terraform, CI/CD, monitoring, game days, postmortems. Every job requirement becomes something visible in this repo.
 
-Builds **on top of** the Linux Hero lab (`lab/roadmap.md` in the separate linux-learn repo), not instead of it.
-
-> **Hands-on build (decided 2026-12-01):** step-by-step in [program.html](program.html). Same RideOps app; cloud phases are built on **Azure first** (AKS, ACR, PostgreSQL Flexible Server, Managed Redis), with the **GCP twin of every piece shown next to it**. This file stays the full GCP plan. K0–K6 = Phase A (+ D, E) in detail, K7 = Phase B, K8 = Phase F.
+**Where things are**
+- Step-by-step build plan (K0–K8): [program.html](program.html)
+- Build log of the current phase: [phase-K0-containers.md](phase-K0-containers.md)
+- Lessons: [lessons/](lessons/)
+- This file: the big picture and **every decision taken, with its reason**
 
 ---
 
-## The application (kept small on purpose)
+## Scope: the finish line (decided 2026-12-12)
 
-| Service | Language | Role | Why it's there |
+```
+ FINISH LINE = K0 … K7 + one game day with a postmortem, built on AZURE
+ ─────────────────────────────────────────────────────────────────────────
+ K0 containers ✅ → K1 cluster → K2 first deploy → K3 app + data → K4 ingress + TLS
+ → K5 monitoring + scaling → K6 GitHub Actions + Argo CD → K7 Terraform → AKS
+ → one game day (K8) + postmortem
+
+ BONUS (optional, only after the finish line): more game days, phases C, G, H, I,
+ building the GCP version. Skipping them all is fine.
+```
+
+---
+
+## Decisions (with the reason)
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-11-29 | **RideOps** = the portfolio project, phases A–I | One project that covers every line of the target job post |
+| 2026-11-29 | **Learn by building**: no video course; KodeKloud only as a reference | Hands-on sticks; ends with something real to show |
+| 2026-11-29 | **Separate k8s lab** on the same Hyper-V LabSwitch: `k8s-dev` .69, `k8s-cp` .60, `k8s-w1` .61, `k8s-w2` .62, `k8s-db` .65 | Real nodes, real networking problems, costs nothing |
+| 2026-11-29 | **k3s**, not full kubeadm Kubernetes | Same Kubernetes API, light enough for a 16 GB laptop; the cloud (AKS) handles the control plane later anyway |
+| 2026-11-29 | **Monitoring = VictoriaMetrics + VictoriaLogs + Grafana** | User's choice: Prometheus-compatible, lighter on RAM |
+| 2026-11-29 | **Pulumi (TypeScript)** for squad self-service, not CDK for Terraform | HashiCorp deprecated CDKTF in 2025 |
+| 2026-12-01 | **RideOps is the k8s-lab app** (replaces the URL-shortener idea) | One app for the lab and the portfolio |
+| 2026-12-01 | **Azure is the main cloud** (AKS, ACR, PostgreSQL Flexible Server, Managed Redis); **GCP twin shown next to every piece** | Current job moves App Service → AKS; GCP stays visible for GCP interviews |
+| 2026-12-01 | **Local first, Azure last**: K0–K6 on the laptop, Azure only from K7 | Azure free credit is $200 for 30 days only: open the account when K7 starts |
+| 2026-12-07 | **Two separate GitHub repos**: `linux-learn` (Linux) and `rideops` (this) | Keep the Linux notes and the Kubernetes project apart |
+| 2026-12-12 | **Finish line = K0–K7 + one game day**, built on **Azure only** (AZ-104 already done); GCP column for explaining, not building | Avoid overload: one finished project beats many half-done ones |
+| 2026-12-12 | **Linux Hero lab paused** while RideOps runs | One active track at a time (16 GB RAM, and focus) |
+| 2026-12-16 | **Lessons written the Docker-docs way** (problem → why → fix → same check again → rule), always with a diagram, saved automatically | That style made layers and multi-stage click |
+| 2026-12-22 | **Production Dockerfiles directly** for the Python services (skipped the naive step) | The naive `python:3.12.8` image (~1 GB) was itself the lesson |
+| 2026-12-22 | **Postgres: container in dev, own VM in the lab (K3), managed in Azure (K7)** | Managed databases handle backups, failover, upgrades; a volume alone doesn't ([lesson 04](lessons/04-storage.md)) |
+| 2026-12-22 | **Redis keeps no data on purpose** (no named volume) | Positions are re-sent within seconds; only rides (Postgres) must survive |
+| 2026-12-22 | **Redis list as the ride queue** (LPUSH / BRPOP) and **Redis GEO set** for the nearest driver | Simple, instant hand-over (10 ms measured); KEDA can scale dispatch on the queue length in K5 |
+| 2026-12-22 | **Known weak spots kept on purpose** (a ride can be lost if dispatch crashes mid-way; two dispatchers could pick the same driver) | Material for game days ([lesson 06](lessons/06-rideops-flow.md)) |
+| 2026-12-22 | **Exact versions pinned** (base images, npm lock file, pip packages); **Docker Hub mirror** (`mirror.gcr.io`) if Docker Hub is slow | Repeatable builds; Docker Hub was at ~25 KB/s while the VM had 34 MB/s |
+
+---
+
+## The application (as built in K0)
+
+| Service | Language | Role | Talks to | Port |
+|---|---|---|---|---|
+| `rides-api` | TypeScript (Node 22) | Riders request and check rides | Postgres (store rides), Redis (queue) | 3000 |
+| `dispatch` | Python 3.12 | Background worker: nearest free driver within 10 km | Redis (queue + positions), Postgres (update) | none |
+| `driver-location` | Python 3.12 (FastAPI) | Drivers' GPS pings | Redis (GEO set) | 8000 |
+| Postgres 16 | – | Rides: the permanent record | – | 5432, not published |
+| Redis 7.4 | – | Ride queue, driver positions | – | 6379, not published |
+
+```
+ driver ──► driver-location ──► Redis drivers:geo ◄── dispatch ──► Postgres (assigned)
+ rider  ──► rides-api ──► Postgres (requested) + Redis rides:queue ──► dispatch
+```
+Full flow: [lesson 06](lessons/06-rideops-flow.md). Images: multi-stage, non-root (uid 1000), ~50 MB each, clean SIGTERM shutdown.
+
+Each service stays small (~200 lines). The infrastructure around them is what's being shown.
+
+---
+
+## Phases: Azure build, GCP twin
+
+K phases = the hands-on steps in [program.html](program.html). Letter phases = the original portfolio plan.
+
+| K | Letter | What | Lab (laptop) | Azure (main, built) | GCP twin (explained) |
+|---|---|---|---|---|---|
+| K0 | A | Containers | Docker, Compose on `k8s-dev` | – | – |
+| K1 | A | Cluster | k3s on 3 Hyper-V VMs | AKS (K7) | GKE |
+| K2 | A | First deploy | Deployment, Service | same | same |
+| K3 | A | App + data | Postgres on VM `k8s-db`, Redis in cluster, ConfigMap/Secret, probes | PostgreSQL Flexible Server, Managed Redis, Key Vault | Cloud SQL, Memorystore, Secret Manager |
+| K4 | A | Ingress + TLS | Traefik (k3s), cert-manager | Application Gateway / ingress controller | GKE Ingress / Gateway |
+| K5 | E | Monitoring + scaling | VictoriaMetrics, VictoriaLogs, Grafana, HPA, KEDA, k6, one SLO | Managed Prometheus + Grafana, Container Insights | Managed Prometheus, Cloud Logging |
+| K6 | D | git push = deploy | GitHub Actions → GHCR, Argo CD | GitHub Actions (OIDC) → ACR | → Artifact Registry (Workload Identity Federation) |
+| K7 | B | Foundation with Terraform | – | Terraform: VNet, private subnets, NAT, AKS, ACR, Flexible Server, Key Vault; remote state in a Storage Account; `destroy` after each session | VPC, Cloud NAT, private GKE, Cloud SQL, state in GCS |
+| K8 | F | Game day + postmortem | Break things on purpose, write it up | same on AKS | same |
+
+**Bonus phases (after the finish line, optional):**
+
+| Letter | What | Azure | GCP twin |
 |---|---|---|---|
-| `rides-api` | TypeScript (Node) | Riders request rides, REST API | TypeScript; the main HTTP service |
-| `dispatch` | Python | Matches riders to the nearest driver | Python; a background worker |
-| `driver-location` | Python or TS | Takes in fake GPS pings from a load generator | Heavy traffic → autoscaling, Pub/Sub |
-| Data | Cloud SQL (Postgres) + Memorystore (Redis, geo queries) | Rides, live driver positions | Managed services, private networking, backups |
-
-You don't need to be a strong developer here: each service can stay around 200 lines. The infrastructure around them is what you're showing off.
+| C | Squad self-service | Pulumi TS: namespace, managed identity + Workload ID, ACR access, budget alert | Pulumi TS: namespace, service account + Workload Identity, Artifact Registry, budget |
+| G | Cost / FinOps | Cost Management export + weekly cost-per-squad script, spot node pools, scale dev to zero | Billing export to BigQuery, spot node pools |
+| H | Hybrid networking | VPN Gateway ↔ strongSwan VM in the lab | HA VPN ↔ strongSwan |
+| I | Standards & ADRs | ADRs: AKS vs App Service, Flexible Server vs Postgres in the cluster | ADRs: Autopilot vs Standard, Cloud SQL vs self-hosted |
 
 ---
 
-## Phases
+## Job post coverage
 
-### Phase A – Local first (Hyper-V, costs nothing)
-- Containerize the 3 services: multi-stage Dockerfiles, non-root user, small images
-- Run them on **k3s across 3 Hyper-V VMs**: real nodes, real networking problems
-- **JD:** Docker, Kubernetes, Linux administration
-
-### Phase B – GCP foundation with Terraform
-- Terraform with remote state in a GCS bucket; your own reusable modules: `network`, `gke`, `cloudsql`, `squad-project`
-- Custom VPC, private subnets, Cloud NAT, private GKE cluster, Cloud SQL on a private IP, admin access only via **IAP** (no public SSH)
-- `dev` and `prod` environments from the same modules
-- **JD:** scalable, secure infra on GCP; IaC; networking
-
-### Phase C – Squad self-service (TypeScript IaC)
-- A **Pulumi (TypeScript)** program to onboard a squad: namespace, service account with Workload Identity, Artifact Registry repo, budget alert, Grafana folder
-- **Why Pulumi, not CDK for Terraform:** HashiCorp deprecated CDKTF in 2025; Pulumi TS is the maintained option. Write this up as an ADR (that's the "communicate trade-offs" skill)
-- **JD:** CDKTF/Pulumi, TypeScript, supporting multiple squads
-
-### Phase D – Automated delivery
-- GitHub Actions: lint → test → build → push to Artifact Registry, authenticated with **Workload Identity Federation** (no stored keys)
-- **Argo CD (GitOps)** deploys to GKE; canary or blue-green rollout; one-command rollback
-- Terraform `plan` on every pull request, `apply` only after approval
-- **JD:** automating provisioning, deployment, scaling with minimal downtime
-
-### Phase E – Monitoring and reliability
-- Prometheus metrics (GCP Managed Prometheus or kube-prometheus-stack), Grafana dashboards, Cloud Logging, OpenTelemetry traces across `rides-api` → `dispatch`
-- **SLOs**, e.g. "99.5% of ride requests under 300 ms", with error-budget alerts
-- HPA, plus KEDA scaling `dispatch` on Pub/Sub backlog; pod disruption budgets, probes, resource requests
-- **k6 load tests** simulating rush hour
-- **JD:** monitoring, reliability practices, scaling
-
-### Phase F – Break & fix game days (most valuable for interviews)
-- Break on purpose: Cloud SQL failover, node pool drain, DNS misconfiguration, a NetworkPolicy blocking `dispatch`, memory leak (OOMKilled), certificate expiry, quota limit
-- One **postmortem** each: timeline, root cause, fix, prevention
-- Small **Bash/Python troubleshooting scripts** (e.g. `diagnose-pod.sh`, a Python error-log summarizer)
-- **JD:** production troubleshooting, problem solving, Bash/Python
-
-### Phase G – Cost (FinOps)
-- Billing export to BigQuery + a Python script sending a weekly **cost-per-squad** report (based on resource labels)
-- Spot node pools for workers, `dev` scaled to zero at night (Cloud Scheduler), rightsizing from real usage; document the savings in money
-- **JD:** cost reduction, continuous improvement
-
-### Phase H – Hybrid and multi-cloud ("AWS/Azure is a plus")
-- **HA VPN from GCP to a strongSwan VM in the Hyper-V lab**: lab and GCP route to each other (BGP, routes, firewalls)
-- Bonus: the same app on **Azure AKS** with Terraform; overlaps with the App Service → AKS work at the current job
-- **JD:** networking, multi-cloud
-
-### Phase I – Standards and advice ("advisory mindset")
-- An `infra-standards/` folder: naming conventions, labeling policy, "how to ask the platform team for X", runbooks
-- **ADRs** comparing options for an imagined squad: GKE Autopilot vs Standard, Cloud SQL vs self-hosted Postgres, Pulumi vs Terraform, Pub/Sub vs Redis Streams
-- **JD:** documentation and standards, advising squads
-
----
-
-## Coverage check
-
-| JD requirement | Phase |
+| Requirement | Where |
 |---|---|
-| Linux admin | Linux Hero lab + A, H |
-| Bash / Python / TypeScript | F, G / dispatch, G / rides-api, C |
-| GCP (+ AWS/Azure) | B–G (+ H) |
-| Docker / Kubernetes | A, B, D, E |
-| Terraform / CDKTF / Pulumi | B / C (and why not CDKTF) |
-| Networking | B, H |
-| Monitoring & reliability | E, F |
-| Automation (provision/deploy/scale) | B, C, D, E |
-| Cost reduction | G |
-| Working with squads, docs, trade-offs | C, I |
+| Linux admin | Linux Hero lab (paused) + K0–K1 (namespaces, cgroups, VMs) |
+| Bash / Python / TypeScript | dispatch, driver-location / rides-api / troubleshooting scripts (K8) |
+| Cloud (GCP; AWS/Azure a plus) | Azure built in K7; GCP twin of every piece explained |
+| Docker / Kubernetes | K0 ✅, K1–K5 |
+| Terraform / CDKTF / Pulumi | K7 / bonus C (and why not CDKTF) |
+| Networking | K0 networking ✅, K4, K7 (VNet, NAT, private endpoints) |
+| Monitoring & reliability | K5, K8 |
+| Automation (provision, deploy, scale) | K5 (HPA, KEDA), K6, K7 |
+| Cost reduction | `destroy` every session; bonus G |
+| Docs, standards, trade-offs | lessons/, decision table above, bonus I |
 
 ---
 
-## Cost and order
+## Cost
 
-- **Money:** new GCP accounts get **$300 / 90 days** of free credit; GKE waives the management fee for one zonal or Autopilot cluster. Spot nodes + `terraform destroy` at the end of every session should keep the whole project inside the credit. **Budget alert on day 1.**
-- **Order (fits the fast-track already chosen, see roadmap):** finish Nginx (Phase 1) → DNS basics → Docker → **RideOps Phase A** is the Kubernetes project on the same Hyper-V VMs. Move to GCP (Phase B+) only when ready: don't start the 90-day credit clock early. Linux Hero Phases 2–8 resume alongside.
-- **Interview deliverables:** one public repo with an architecture diagram, ADRs, 2–3 postmortems, a cost report, and a 5-minute demo video (kill a node, the app keeps serving).
+- **K0–K6: free**, everything on the laptop.
+- **Azure free account: $200 for 30 days.** Open it only when K7 starts. Budget alert on day 1, `terraform destroy` at the end of every session.
+- GCP ($300 / 90 days) only if you choose to build the bonus GCP version.
+
+**Interview deliverables:** this repo with the architecture diagram, the decision table, at least one postmortem, and a short demo (kill a node, the app keeps serving).
+
+---
 
 ## Status
 
-| Phase | Name | Status |
+| K | Phase | Status |
 |---|---|---|
-| A | Local k3s on Hyper-V | ⬜ |
-| B | GCP foundation (Terraform) | ⬜ |
-| C | Squad self-service (Pulumi TS) | ⬜ |
-| D | CI/CD + GitOps | ⬜ |
-| E | Monitoring & reliability | ⬜ |
-| F | Game days & postmortems | ⬜ |
-| G | Cost / FinOps | ⬜ |
-| H | Hybrid VPN + Azure | ⬜ |
-| I | Standards & ADRs | ⬜ |
+| K0 | Containers | ✅ 2026-12-22: 3 production images, 5 containers with Compose, one ride matched in 10 ms |
+| K1 | k3s cluster | ⬜ next |
+| K2 | First deploy | ⬜ |
+| K3 | App + data | ⬜ |
+| K4 | Ingress + TLS | ⬜ |
+| K5 | Monitoring + scaling | ⬜ |
+| K6 | GitHub Actions + Argo CD | ⬜ |
+| K7 | Terraform → AKS | ⬜ |
+| K8 | Game day + postmortem | ⬜ |
+| C, G, H, I, GCP build | Bonus | 💤 optional |

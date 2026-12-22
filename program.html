@@ -216,6 +216,8 @@ footer { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--li
     <li><strong>No videos.</strong> The KodeKloud course is an optional reference if one concept doesn't click.</li>
     <li><strong>Local first, Azure last.</strong> K0–K6 cost nothing. Azure money is spent only from K7.</li>
     <li><strong>One lab at a time.</strong> Linux Hero VMs stay off while this lab runs (16 GB RAM).</li>
+    <li><strong>Finish line = K0–K7 + one game day with a postmortem.</strong> That is a complete portfolio. Everything after it is a bonus, not a debt (decided 2026-12-12).</li>
+    <li><strong>Azure only.</strong> AZ-104 is already done, so build on Azure. The GCP column below is for explaining in interviews, not for building.</li>
   </ul>
 </section>
 
@@ -224,8 +226,8 @@ footer { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--li
   <h2 id="phases">Nine phases, one project</h2>
   <div class="phases">
 
-    <article class="phase next" data-id="K0">
-      <div class="ph-head"><span class="ph-id">K0</span><h3>Containers</h3><span class="ro">RideOps A</span><span class="pill next">NEXT</span></div>
+    <article class="phase" data-id="K0">
+      <div class="ph-head"><span class="ph-id">K0</span><h3>Containers</h3><span class="ro">RideOps A</span><span class="pill done">DONE 2026-12-22</span></div>
       <p class="milestone">Milestone: all of RideOps runs in containers on one VM.</p>
       <div class="grid3">
         <div class="box build"><h4>Build</h4><ul><li>VM <code>k8s-dev</code> .69, Docker installed</li><li>Nginx in a container, found with <code>ps</code></li><li>Dockerfile for <code>rides-api</code>: multi-stage, non-root, small</li><li>Then <code>dispatch</code> + <code>driver-location</code></li><li>Everything + Postgres + Redis with Docker Compose</li></ul></div>
@@ -236,8 +238,8 @@ footer { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--li
       <label class="check"><input type="checkbox" id="done-K0"> Phase done</label>
     </article>
 
-    <article class="phase" data-id="K1">
-      <div class="ph-head"><span class="ph-id">K1</span><h3>The cluster</h3><span class="ro">RideOps A</span><span class="pill todo">TODO</span></div>
+    <article class="phase next" data-id="K1">
+      <div class="ph-head"><span class="ph-id">K1</span><h3>The cluster</h3><span class="ro">RideOps A</span><span class="pill next">NEXT</span></div>
       <p class="milestone">Milestone: an empty cluster, 3 nodes Ready.</p>
       <div class="grid3">
         <div class="box build"><h4>Build</h4><ul><li>VMs <code>k8s-cp</code>, <code>k8s-w1</code>, <code>k8s-w2</code></li><li>k3s server on cp, agents join with the token</li><li><code>kubectl</code> on <code>k8s-dev</code> with a kubeconfig</li></ul></div>
@@ -337,8 +339,9 @@ footer { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--li
 </section>
 
 <section aria-labelledby="after">
-  <div class="eyebrow">After K8</div>
+  <div class="eyebrow">After K8 · bonus, optional</div>
   <h2 id="after">The rest of RideOps, on Azure and on GCP</h2>
+  <p class="muted"><strong>Optional.</strong> Pick one only if you want it, after the finish line. Skipping them all is fine.</p>
   <div class="tbl">
     <table>
       <thead><tr><th>RideOps phase</th><th>Azure (main)</th><th>GCP (twin)</th></tr></thead>
