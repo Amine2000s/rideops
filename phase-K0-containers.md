@@ -8,7 +8,7 @@ Program: [program.html](program.html) · Lessons: [00 – Kubernetes big picture
 - [x] K0.1 – VM `k8s-dev` (10.10.0.69, 2 CPU, up to 2 GB) + Docker from Docker's apt repo, `hello-world` OK (2026-12-01)
 - [x] K0.2 – Nginx in a container; find it as a Linux process; namespaces; kill it from the host (2026-12-05)
 - [x] K0.3 – Dockerfile for `rides-api` (multi-stage, non-root, small) (2026-12-07, lock file pushed from k8s-dev)
-- [ ] K0.4 – `dispatch` + `driver-location` images (`dispatch` ✅ 2026-12-22, 50 MB, uid 1000, stops in 0.2 s with exit 0; `driver-location` ⬜)
+- [x] K0.4 – `dispatch` + `driver-location` images (2026-12-22: 50 MB and 55 MB, uid 1000, clean SIGTERM stop, exit 0)
 - [ ] K0.5 – Everything + Postgres + Redis with Docker Compose
 
 **Done when:** `docker compose up` → request a ride with `curl`, a driver gets assigned.
@@ -204,3 +204,36 @@ Typed `docker run -d --name dispatch dispatch:v&` (a `&` instead of `1`):
 - `&` at the end of a shell line = **run this command in the background** (job `[1] 1831`).
 - The tag became `dispatch:v`, which doesn't exist locally, so Docker tried to **pull it from Docker Hub**: "pull access denied … repository does not exist". → Exit 125 = Docker itself failed before starting any container.
 - Lesson: "Unable to find image locally" + "pull access denied" almost always means **a typo in the image name or tag**.
+
+## K0.4 – driver-location: Python web service, production image ✅ (2026-12-22)
+
+FastAPI (checks incoming data) + uvicorn (web server, handles SIGTERM itself). Same Dockerfile pattern as dispatch, plus `EXPOSE 8000`.
+
+| Check | Result |
+|---|---|
+| Build time | **14.2 s**, no base download (slim base already on the VM) |
+| Size | **54.9 MB** content, 228 MB on disk (dispatch: 50 MB / 207 MB) |
+| `GET /health` | `pid 1`, `uid 1000` ✅ |
+| Good ping `{"lat":48.85}` | `202 {"accepted":true}` ✅ |
+| Bad ping `{"lat":500}` | `422` "Input should be less than or equal to 90" ✅ (FastAPI/pydantic validation, no code written for it) |
+| Read back `/locations/d1` | Last position with timestamp ✅ |
+| Logs | One JSON line per request (status + ms), plus uvicorn's own `INFO:` text lines |
+| User / stop / exit | `uid=1000(app)`, **0.449 s**, exit **0** ✅ |
+| Shutdown logs | `Shutting down` → `stopped cleanly (drivers: 1)` → `Finished server process [1]` ✅ |
+
+### What the build output taught: the cache isn't per Dockerfile
+```
+                         dispatch build (earlier)      driver-location build (now)
+ FROM python:3.12.8-slim  downloaded (10 s)             already there (0.1 s)
+ WORKDIR /app             ran                           CACHED  ◄ same parent + same text
+ RUN python -m venv       ran                           CACHED  ◄ same parent + same text
+ COPY requirements.txt    ran                           RAN     ◄ different file content
+ RUN pip install          ran                           RAN     ◄ chain rule: after a change
+ useradd / WORKDIR        ran                           CACHED  (runtime stage)
+```
+The build cache is keyed by **parent layer + instruction (+ file checksums for COPY)**, not by Dockerfile or image name. Two services built on the same base **share** those layers, on disk and when a Kubernetes node pulls both images.
+
+### Why "stopped cleanly" appears before "Waiting for application shutdown"
+Our JSON lines go to **stdout**; uvicorn's `INFO:` lines go to **stderr**. Docker records the two streams separately, so their order in `docker logs` can look slightly shuffled. Inside one stream the order is always right.
+
+**K0.4 done:** 3 production images: rides-api (Node, 54 MB), dispatch (Python worker, 50 MB), driver-location (Python web, 55 MB). All non-root, all stop cleanly with exit 0.
