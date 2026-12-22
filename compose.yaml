@@ -1,0 +1,72 @@
+# RideOps on one machine (K0.5): the 3 services + Postgres + Redis.
+# Start:  docker compose up -d --build      Stop:  docker compose down
+# Compose creates one network for all services: they reach each other BY NAME.
+
+services:
+  # ---------- data ----------
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rideops
+      # Dev-only password. Override it with a .env file; Kubernetes uses Secrets (K3).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rideops-dev}
+      POSTGRES_DB: rides
+    volumes:
+      # Named volume: rides survive "docker compose down" (lesson 04)
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # "Healthy" = Postgres accepts connections, not just "the container started"
+      test: ["CMD-SHELL", "pg_isready -U rideops -d rides"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # No "ports:": only the services on this network can reach it (lesson 05)
+
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # No "ports:" either
+
+  # ---------- services ----------
+  rides-api:
+    build: ./services/rides-api
+    image: rideops/rides-api:dev
+    ports:
+      - "3000:3000"   # VM port 3000 -> container port 3000
+    environment:
+      # Addresses use the SERVICE NAMES above, resolved by Compose's DNS
+      DATABASE_URL: postgres://rideops:${POSTGRES_PASSWORD:-rideops-dev}@postgres:5432/rides
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  dispatch:
+    build: ./services/dispatch
+    image: rideops/dispatch:dev
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    # No ports: a worker nobody calls
+
+  driver-location:
+    build: ./services/driver-location
+    image: rideops/driver-location:dev
+    ports:
+      - "8000:8000"
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:

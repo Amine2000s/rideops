@@ -9,7 +9,7 @@ Program: [program.html](program.html) · Lessons: [00 – Kubernetes big picture
 - [x] K0.2 – Nginx in a container; find it as a Linux process; namespaces; kill it from the host (2026-12-05)
 - [x] K0.3 – Dockerfile for `rides-api` (multi-stage, non-root, small) (2026-12-07, lock file pushed from k8s-dev)
 - [x] K0.4 – `dispatch` + `driver-location` images (2026-12-22: 50 MB and 55 MB, uid 1000, clean SIGTERM stop, exit 0)
-- [ ] K0.5 – Everything + Postgres + Redis with Docker Compose
+- [ ] K0.5 – Everything + Postgres + Redis with Docker Compose (in progress: K0.5a compose.yaml written)
 
 **Done when:** `docker compose up` → request a ride with `curl`, a driver gets assigned.
 
@@ -237,3 +237,22 @@ The build cache is keyed by **parent layer + instruction (+ file checksums for C
 Our JSON lines go to **stdout**; uvicorn's `INFO:` lines go to **stderr**. Docker records the two streams separately, so their order in `docker logs` can look slightly shuffled. Inside one stream the order is always right.
 
 **K0.4 done:** 3 production images: rides-api (Node, 54 MB), dispatch (Python worker, 50 MB), driver-location (Python web, 55 MB). All non-root, all stop cleanly with exit 0.
+
+## K0.5 – Everything together with Docker Compose (started 2026-12-22)
+
+Theory first: [lesson 04 – Storage](lessons/04-storage.md), [lesson 05 – Networking](lessons/05-networking.md).
+Split in two to keep sessions small:
+- **K0.5a**: [`compose.yaml`](compose.yaml) starts the 5 containers on one network; verify names, hidden ports, persistent data.
+- **K0.5b**: wire the code: rides-api → Postgres + Redis queue, dispatch ← Redis, driver-location → Redis.
+
+```
+ browser / curl
+      │ :3000                        │ :8000
+      ▼                              ▼
+ ┌──────── Compose network (DNS by name) ─────────────────┐
+ │  rides-api:3000 ──► postgres:5432   (volume pgdata)    │
+ │        └─────────► redis:6379 ◄── dispatch (no port)   │
+ │  driver-location:8000 ─┘                               │
+ └────────────────────────────────────────────────────────┘
+ published: rides-api, driver-location     hidden: postgres, redis
+```
