@@ -221,6 +221,37 @@ In Docker, `-v ~/rideops/config:/data` binds **your** folder onto `/data`. **A n
 
 Watch out: a bind mount hides what the image had at that path, and files keep their UID (why our images run as UID 1000 = `server`).
 
+**Is it a good idea to containerize databases? In Kubernetes too? Or is a managed Azure database enough?** (2026-12-22)
+
+Development: always containerize. Production: a managed database is the usual, sensible default. Self-hosting in Kubernetes is possible but is a skill and a responsibility of its own.
+
+```
+ 1. Container (Compose)       2. In Kubernetes               3. Managed (Azure)
+ postgres + volume            StatefulSet + PVC + operator   Azure Database for PostgreSQL
+ YOU run everything           YOU run it, k8s helps          AZURE runs it, you use it
+```
+
+Starting Postgres is the easy 5%. Production is the rest:
+
+| Job | Container / Kubernetes | Managed Azure |
+|---|---|---|
+| Backups + point-in-time restore | You set it up and test restores | Built in (7–35 days) |
+| Failover | You build it | A checkbox (standby in another zone) |
+| Upgrades, security patches | You | Azure, in a maintenance window |
+| Disk, monitoring | You | Settings, included |
+| Cost | Cheaper on paper | More per month |
+| Control (versions, extensions) | Full | What Azure allows |
+
+Kubernetes is built for things that can be killed and moved; a database is tied to its disk. **Operators** (Postgres: **CloudNativePG**) automate failover, backups and upgrades in the cluster, but someone must understand them deeply.
+
+| Situation | Choice |
+|---|---|
+| Laptop, CI, demos | Container |
+| Production, small/medium team | **Managed** |
+| Many DBs, platform team, on-prem/multi-cloud, large scale | Kubernetes + operator can be worth it |
+
+App Service → AKS migrations usually move the **apps** into the cluster and keep the database **managed outside**. RideOps does the same: K0.5 container (dev) → K3 Postgres on its own VM (outside the cluster) → K7 Azure Database for PostgreSQL. CloudNativePG = optional extra later.
+
 ## Rules to keep
 
 1. The image never holds your data; the writable layer dies with the container.
