@@ -87,7 +87,7 @@ K phases = the hands-on steps in [program.html](program.html). Letter phases = t
 | K4 | A | Ingress + TLS | Traefik (k3s), cert-manager | Application Gateway / ingress controller | GKE Ingress / Gateway |
 | K5 | E | Monitoring + scaling | VictoriaMetrics, VictoriaLogs, Grafana, HPA, KEDA, k6, one SLO | Managed Prometheus + Grafana, Container Insights | Managed Prometheus, Cloud Logging |
 | K6 | D | git push = deploy | GitHub Actions → GHCR, Argo CD | GitHub Actions (OIDC) → ACR | → Artifact Registry (Workload Identity Federation) |
-| K7 | B | Foundation with Terraform | – | Terraform in the **Pluralsight sandbox** (inside its given resource group): VNet, private subnets, NAT, AKS (max 3 nodes), ACR, Flexible Server, Key Vault | VPC, Cloud NAT, private GKE, Cloud SQL, state in GCS |
+| K7 | B | Foundation with Terraform | – | Terraform in the **Pluralsight sandbox** (given resource group, Germany West Central): VNet, NAT, AKS (≤3 nodes), ACR (+ imagePullSecret), Flexible Server B1ms; Redis + monitoring in the cluster (sandbox limits below) | VPC, Cloud NAT, private GKE, Cloud SQL, state in GCS |
 | K8 | F | Game day + postmortem | Break things on purpose, write it up | same on AKS | same |
 
 **Bonus phases (after the finish line, optional):**
@@ -124,24 +124,34 @@ K phases = the hands-on steps in [program.html](program.html). Letter phases = t
 - **Azure: Pluralsight cloud sandbox** (decided 2026-12-22): free for you, but temporary and wiped, one given resource group, AKS max 3 nodes. Rebuild with scripts / Terraform every session. ([Pluralsight Azure sandbox limits](https://help.pluralsight.com/help/azure-sandbox))
 - Fallback if a needed service isn't allowed in the sandbox: Azure free account ($200 for 30 days), budget alert on day 1, `terraform destroy` after every session.
 
-### Pluralsight Azure sandbox: known limits (searched 2026-12-22)
-Pluralsight's help site blocks automated reading; facts come from search results of their pages. **Verify in the browser before K7.**
+### Pluralsight Azure sandbox: confirmed limits (page pasted by me, 2026-12-22)
 
-| Limit | Detail | Status |
+```
+ ❌ Azure Cache for Redis       NOT supported   → Redis runs IN the cluster (as in the lab)
+ ❌ Role assignments            blocked         → no --attach-acr (AcrPull role)
+ ❌ Managed identities, Entra   NOT supported   → no Workload Identity, no GitHub OIDC login
+```
+
+| RideOps needs | Sandbox | K7 plan |
 |---|---|---|
-| Session length | **4 h** (individual); Business plans can extend **+4 h**. An older ACG post says up to 8 h for Business | confirmed / consistent |
-| Lifetime | Wiped at the end of the session → rebuild everything with Terraform each time | confirmed |
-| Concurrency | One sandbox active at a time | confirmed |
-| Resource groups | Only the given one; can't create others (even indirectly, e.g. Network Watcher) | confirmed |
-| AKS | Max 3 clusters × 3 nodes; node resource group not visible; an AKS error message may appear, ignore it | confirmed |
-| Blocked | Add-ons, management groups, SaaS subscriptions | confirmed |
-| PostgreSQL | Allowed sizes listed (e.g. `Standard_B1ms`, `Standard_B2s`, `Standard_D2ds_v5`) → likely supported, small sizes only | likely |
-| Regions, VM sizes, vCPU quota | Not found (a third-party repo says 10 VMs / 10 vCPUs: not from Pluralsight) | unknown |
-| ACR, Redis, Key Vault, role assignments | Not found | unknown |
+| AKS | ✅ max 3 clusters × 3 nodes; node resource group hidden | 2–3 nodes `Standard_B2s` (2 vCPU/4 GB) or `D2s_v5`; VMs: max 10 instances, **10 vCPU total**, ≤14 GB per VM |
+| Postgres | ✅ Flexible Server, SKUs `B1ms`, `B2ms`, `B2s`, `D2ds_v5/v4`, `D2s_v3`, `D2ads_v5` | `Standard_B1ms` |
+| Redis | ❌ Azure Cache for Redis not supported | Redis in the cluster |
+| Registry | ✅ ACR, max 2 registries, 3 tasks | ACR + **admin user → imagePullSecret**, or GHCR |
+| Pull permission / identities | ❌ no role assignments, no managed identities, no Entra ID | Kubernetes Secret for the DB password; Key Vault exists but pods can't authenticate to it |
+| CI/CD to Azure | ❌ no Entra → no GitHub OIDC | **Argo CD pulls from Git** inside the cluster: no external login needed |
+| Network | ✅ VNet, NAT, App Gateway, Load Balancer, Private Link, DNS, Firewall (basic), VPN Gateway (Basic/VpnGw1AZ/VpnGw2AZ) | ✅ |
+| ⚠️ PaaS-managed VNets | "Virtual networks managed by PaaS services: Not supported" | Postgres VNet integration may fail → Private Link or public endpoint + firewall rules (test in K7) |
+| Monitoring | Log Analytics max **1 GiB** ingestion; Managed Grafana not listed | VictoriaMetrics + Grafana **in the cluster** (same Helm as K5) |
+| Terraform | Can't create service principals | Auth with `az login` (sandbox user); **local state** (everything is wiped anyway); use the given resource group |
+| Region | No West/North Europe | **Germany West Central** (or Germany North) |
+| Cost data | ❌ Cost Management not supported | Bonus G (FinOps) can't use the sandbox |
+| Load tests | "Sustained CPU utilization is monitored" | Keep k6 runs short |
+| Session | 4 h (+4 h on Business plans), then wiped; one sandbox at a time | Rebuild with Terraform every session; one game day = one session |
 
-**Biggest unknown: role assignments.** AKS pulling from ACR (`--attach-acr`) creates one. If blocked → pull images from GHCR instead (K6 pushes there anyway).
+**Interview angle:** these limits look like a locked-down enterprise subscription (no role assignments, no managed identity). Designing around them (imagePullSecret, pull-based GitOps) is good ADR material.
 
-Sources: [Azure cloud sandbox](https://help.pluralsight.com/help/azure-sandbox), [Azure cloud sandbox (article)](https://help.pluralsight.com/hc/en-us/articles/24392988447636-Azure-cloud-sandbox), [Hands-on Playground overview](https://help.pluralsight.com/hc/en-us/articles/24564263824404-Hands-on-Playground-overview), [ACG custom sandbox announcement](https://www.pluralsight.com/resources/blog/news/cloud-sandbox-environment).
+Source: Pluralsight help article "Azure cloud sandbox" (text pasted 2026-12-22), [link](https://help.pluralsight.com/help/azure-sandbox).
 - GCP ($300 / 90 days) only if you choose to build the bonus GCP version.
 
 **Interview deliverables:** this repo with the architecture diagram, the decision table, at least one postmortem, and a short demo (kill a node, the app keeps serving).
