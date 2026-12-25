@@ -572,6 +572,38 @@ kubectl explain deployment.spec.strategy
 - **"I want to know the concepts and components before starting, not keep wondering."** → This lesson.
   Read sections 1–6 before K1; the rest is reference for later phases.
 
+- **"Is RideOps the best first example to learn Kubernetes?"** → Yes, if it is deployed **in slices**, not all at once.
+  Good: you built it and know how it behaves, and it has the shapes real apps have (HTTP API, background
+  worker, queue, database), so you meet real problems (startup order, probes, config, state), not toy ones.
+  Risk: 5 parts including a database = too many new things at once. Stateful apps are the hardest part of
+  Kubernetes. Plan: K2 = one stateless service first (driver-location + Redis), then rides-api, then
+  dispatch; the database comes in K3, outside the cluster first.
+  ```
+  K2 step 1: driver-location + redis      (Deployment, Service, ConfigMap: the basics)
+  K2 step 2: + rides-api                  (2 replicas, rolling update, probes)
+  K2 step 3: + dispatch                   (a worker with no Service)
+  K3       : Postgres on k8s-db, Secret   (state, kept outside the cluster first)
+  ```
+
+- **"k3s on my laptop vs a full Kubernetes (kubeadm) cluster: what difference does it make?"**
+  Both are **real, certified Kubernetes**: same API, same YAML, same kubectl. Everything from K2 onwards is
+  identical. The difference is only how the control plane is packaged and installed:
+
+  | | k3s | kubeadm ("vanilla" k8s) | kind / minikube |
+  |---|---|---|---|
+  | Install | 1 command per node | swap off, containerd, kubeadm init, install a CNI yourself, join | 1 command, all in Docker on one machine |
+  | Control plane | one process `k3s server` | separate pods: kube-apiserver, etcd, scheduler, controller-manager (in `kube-system`) | same as kubeadm, inside containers |
+  | Datastore | SQLite (via kine), etcd optional | etcd | etcd |
+  | Bundled | flannel, CoreDNS, Traefik, ServiceLB, local-path, metrics-server | CoreDNS only; you add the rest | depends |
+  | RAM (control plane) | ~0.5–1 GB | 2 GB minimum | 2+ GB, single machine |
+  | Real nodes / node failure tests | ✅ | ✅ | ❌ (fake nodes) |
+  | Exam / job relevance | edge, labs, small clusters | CKA exam, on-prem clusters | dev laptops, CI |
+
+  Trade-off: kubeadm shows the control plane **more explicitly** (you see each component as a pod, handle
+  certificates and etcd yourself = CKA material), but needs ~2× the RAM and a day of setup before the first app.
+  k3s gets you to K2 fast on 16 GB. AKS hides both anyway.
+  Decision for now: **k3s**; one kubeadm build stays an optional bonus (useful if you aim for the CKA).
+
 ## Sources to go deeper
 - Kubernetes docs – Components: https://kubernetes.io/docs/concepts/overview/components/
 - Kubernetes docs – Concepts (all): https://kubernetes.io/docs/concepts/
