@@ -558,7 +558,7 @@ kubectl explain deployment.spec.strategy
 |---|---|
 | **K1** cluster | control plane, kubelet, containerd, CNI, nodes, kubeconfig, `kube-system`, API-server-down test |
 | **K2** deploy | Namespace, Deployment, ReplicaSet, Pod, Service, ConfigMap, Secret, probes, requests/limits, rollouts, registry |
-| **K3** data | StatefulSet, PVC/PV/StorageClass, headless Service, (operator) |
+| **K3** data | Postgres OUTSIDE the cluster (Service without selector / ExternalName), Secret; StatefulSet/PVC = reading only (decision 2026-12-25) |
 | **K4** ingress | Ingress / Gateway API, TLS, cert-manager, NetworkPolicy |
 | **K5** monitoring | DaemonSet, Helm, metrics-server, HPA |
 | **K6** CI/CD | registry, image tags, GitOps with Argo CD, RBAC/ServiceAccount |

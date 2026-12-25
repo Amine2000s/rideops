@@ -51,6 +51,8 @@
 | 2026-12-22 | **Exact versions pinned** (base images, npm lock file, pip packages); **Docker Hub mirror** (`mirror.gcr.io`) if Docker Hub is slow | Repeatable builds; Docker Hub was at ~25 KB/s while the VM had 34 MB/s |
 | 2026-12-22 | **Azure = Pluralsight Azure cloud sandbox**, not a free account | Free, no $200 / 30-day clock. Limits: one given resource group (no new ones), AKS max 3 clusters × 3 nodes, AKS's node resource group not visible, sandbox is temporary and wiped → everything must be scripted / Terraform. Check Flexible Server + Managed Redis are allowed before K7 |
 | 2026-12-22 | **K1–K6 on the laptop** (k3s on 3 VMs); **K7 + the game day in the Pluralsight sandbox**; a 30-min AKS comparison at the end of K1 | Only k3s shows the control plane; K2–K6 build on each other for weeks, but the sandbox is wiped every 4 h; a wiped-every-session sandbox is ideal for Terraform (K7). Confirmed after reading the sandbox limits |
+| 2026-12-25 | **No databases inside Kubernetes for now**: Postgres stays **outside the cluster** (VM `k8s-db` in the lab, Flexible Server on Azure); pods reach it through a Service without selector (or ExternalName) + a Secret. Redis stays in the cluster as a stateless queue/cache (no volume) | Databases are the hardest part of Kubernetes, and "app on AKS, data in a managed DB" is the usual migration target. StatefulSets/PVCs: read about them (lesson 08), not built; bonus only |
+| 2026-12-25 | **k3s confirmed** (not kubeadm, not kind/minikube) | Same certified Kubernetes API and YAML; about half the RAM of kubeadm on a 16 GB laptop; reaches K2 fast. One kubeadm build = optional bonus for the CKA ([lesson 08 Q&A](lessons/08-kubernetes-fundamentals.md)) |
 
 ---
 
