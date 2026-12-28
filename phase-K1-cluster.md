@@ -102,6 +102,14 @@ Azure will be the **Pluralsight Azure cloud sandbox** (free, AKS up to 3 cluster
 
 ## Questions I asked
 
+- **"Why use kubectl from a workstation, over the network, instead of on the control plane?"** (2026-12-28) → kubectl is just an **HTTPS client**; the API server is the only door. Reasons not to work on the control plane node:
+  1. **AKS has no node to log in to**: only the API URL. Practicing the workstation way makes K7 identical.
+  2. **Security**: control plane nodes hold the keys and the datastore; SSH/root there is break-glass, not daily work.
+  3. **Identity + audit**: via the API every call is authenticated (cert / Entra ID on AKS), authorized (RBAC) and logged; `sudo k3s kubectl` = everyone is root admin.
+  4. **Tools live on the workstation**: Git repo with the YAML, editor, Helm, scripts.
+  5. **Many clusters, one kubeconfig**: contexts (lab, AKS sandbox, dev/staging/prod), `kubectl config use-context`.
+  Kubernetes is API-first: kubectl, scheduler, kubelets, Argo CD, CI are all clients of the same API. You go to the node only when the API server itself is broken (`systemctl status k3s`, `journalctl -u k3s`) → K1.5.
+
 - **"What is OOMKilled?"** (2026-12-28) → OOM = Out Of Memory. A container went over its **memory limit**; the **Linux kernel** (not Kubernetes) killed it.
   ```
   pod YAML limits.memory: 256Mi ─► kubelet puts the container in a cgroup capped at 256Mi
