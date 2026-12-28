@@ -21,7 +21,7 @@ Program: [program.html](program.html) · Previous: [phase-K0-containers.md](phas
 ## Checklist
 - [x] K1.1 – Create the 3 VMs from the golden image (`new-labvm.ps1`)
 - [x] K1.2 – k3s server on `k8s-cp`
-- [ ] K1.3 – Agents on `k8s-w1`, `k8s-w2` join with the token
+- [x] K1.3 – Agents on `k8s-w1`, `k8s-w2` join with the token
 - [ ] K1.4 – `kubectl` on `k8s-dev` with a kubeconfig
 - [ ] K1.5 – Break it: stop k3s + journalctl, wrong token, stop a worker (time to NotReady)
 
@@ -69,6 +69,33 @@ The installer verified the binary with its sha256, installed `/usr/local/bin/k3s
 | pod IPs | 10.42.0.x | flannel pod network for this node (10.42.0.0/24) |
 | `free -m` | 1.9 GB total, 1.07 GB used, swap 34 MB used | the control plane alone needs ~1 GB |
 | join token | `server/node-token` → `server/token` | secret the agents present in K1.3: never commit it |
+
+## K1.3 – Workers join (2026-12-28) ✅ — milestone reached: 3 nodes Ready
+
+Run from Windows PowerShell so the token never shows on screen:
+```powershell
+# read the join token from the control plane into a variable (not printed)
+$t = ssh server@10.10.0.60 'sudo cat /var/lib/rancher/k3s/server/node-token'
+# install k3s as an AGENT on each worker, pointing at the API server with the token
+ssh server@10.10.0.61 "curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.4+k3s1 K3S_URL=https://10.10.0.60:6443 K3S_TOKEN=$t sh -s - agent"
+ssh server@10.10.0.62 "curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.4+k3s1 K3S_URL=https://10.10.0.60:6443 K3S_TOKEN=$t sh -s - agent"
+```
+
+| Check | k8s-cp | k8s-w1 | k8s-w2 |
+|---|---|---|---|
+| service | `k3s` active, `k3s-agent` inactive (it is a server) | `k3s-agent` active | `k3s-agent` active |
+| process | `k3s server` ~740 MB | `k3s agent` ~200 MB | `k3s agent` ~195 MB |
+| port 6443 | listening | none | none |
+| node | Ready, control-plane | Ready, ROLES <none> | Ready, ROLES <none> |
+| pod CIDR (flannel) | 10.42.0.0/24 | 10.42.1.0/24 | 10.42.2.0/24 |
+| Hyper-V RAM | 2 GB | 1.2 GB | 1.2 GB |
+
+What it shows:
+- **Agent = no control plane.** Workers run only kubelet + containerd (+ flannel, kube-proxy inside the agent): ~200 MB vs ~740 MB for the server. Only k8s-cp listens on 6443.
+- **Each node gets its own pod subnet** (/24): a pod IP tells you which node it is on (10.42.**1**.x = k8s-w1).
+- **DaemonSet in action:** `svclb-traefik` appeared on w1 and w2 by itself the moment they joined (one pod per node, lesson 08 §8).
+- **Existing pods did not move:** coredns, traefik, metrics-server stay on k8s-cp. The scheduler only places **new** pods; Kubernetes never rebalances running ones on its own.
+- Timing: my first `get nodes` showed only w1; w2 joined ~2 min later (the install takes a minute per node).
 
 ### Decision: laptop or AKS directly? (2026-12-22)
 Azure will be the **Pluralsight Azure cloud sandbox** (free, AKS up to 3 clusters × 3 nodes, one given resource group, temporary). Even so, **K1 stays on the laptop**: only a self-installed k3s shows the control plane (install, join token, logs, a node dying); AKS hides it. At the end of K1: a 30-minute AKS comparison in the sandbox (`kubectl get nodes` on both). Full reasoning in the [decision table](rideops-project.md#decisions-with-the-reason).
