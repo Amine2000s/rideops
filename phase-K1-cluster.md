@@ -20,7 +20,7 @@ Program: [program.html](program.html) · Previous: [phase-K0-containers.md](phas
 
 ## Checklist
 - [x] K1.1 – Create the 3 VMs from the golden image (`new-labvm.ps1`)
-- [ ] K1.2 – k3s server on `k8s-cp`
+- [x] K1.2 – k3s server on `k8s-cp`
 - [ ] K1.3 – Agents on `k8s-w1`, `k8s-w2` join with the token
 - [ ] K1.4 – `kubectl` on `k8s-dev` with a kubeconfig
 - [ ] K1.5 – Break it: stop k3s + journalctl, wrong token, stop a worker (time to NotReady)
@@ -48,6 +48,27 @@ Reuses the Linux Hero clone script: `C:\Users\PC\Documents\linux-learn\scripts\h
 | k8s-w2 | Running | 2 GB | hostname ✅, eth0 10.10.0.62/24 ✅ |
 
 Pre-checks for k3s, all 3 VMs: Ubuntu 24.04.5, kernel 6.8, 2 vCPU, internet OK (get.k3s.io downloads), clock NTP-synchronized ✅ (TLS certificates and the join need correct time). Swap is **on**: fine for k3s (it starts its kubelet with `--fail-swap-on=false`); kubeadm would refuse.
+
+## K1.2 – k3s server on k8s-cp (2026-12-28) ✅
+
+```bash
+# pinned install of the control plane (curl: -s silent, -f fail on HTTP error, -L follow redirects)
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.4+k3s1 sh -s - server
+```
+The installer verified the binary with its sha256, installed `/usr/local/bin/k3s`, made **symlinks** `kubectl`, `crictl`, `ctr` → k3s (one binary, many tools), wrote `k3s-killall.sh` / `k3s-uninstall.sh`, and created + started the systemd unit `k3s.service` (its ExecStartPre loads the `br_netfilter` kernel module so iptables sees bridged pod traffic).
+
+| Check | Result | Meaning (lesson 08) |
+|---|---|---|
+| `systemctl status k3s` | active (running) | the control plane is a systemd service |
+| `ps -C k3s-server` | **one** process `k3s server`, ~740 MB RSS | API server + scheduler + controller-manager + datastore in one process (§3) |
+| `ps -C containerd` | separate containerd, ~180 MB | the container runtime (§4); the server is a node too |
+| `ss -tlnp | grep 6443` | `*:6443` owned by k3s-server | the API server door: kubectl and the workers come here |
+| `ls /var/lib/rancher/k3s/server/db/` | `state.db` 11 MB + `-wal` 5.4 MB + `-shm` | the whole cluster state = one SQLite file (replaces etcd); WAL = recent changes not yet merged into the main file |
+| `get nodes` | k8s-cp **Ready**, role control-plane, v1.37.4+k3s1, containerd 2.3.8 | the node registered itself through the API server |
+| `get pods -n kube-system` | coredns, local-path-provisioner, metrics-server, traefik, svclb-traefik (2/2) **Running**; helm-install-* **Completed** | bundled add-ons; helm-install-* are **Jobs** that installed Traefik + Gateway API CRDs and exited 0 (traefik one retried twice: normal, it waited for the CRDs) |
+| pod IPs | 10.42.0.x | flannel pod network for this node (10.42.0.0/24) |
+| `free -m` | 1.9 GB total, 1.07 GB used, swap 34 MB used | the control plane alone needs ~1 GB |
+| join token | `server/node-token` → `server/token` | secret the agents present in K1.3: never commit it |
 
 ### Decision: laptop or AKS directly? (2026-12-22)
 Azure will be the **Pluralsight Azure cloud sandbox** (free, AKS up to 3 clusters × 3 nodes, one given resource group, temporary). Even so, **K1 stays on the laptop**: only a self-installed k3s shows the control plane (install, join token, logs, a node dying); AKS hides it. At the end of K1: a 30-minute AKS comparison in the sandbox (`kubectl get nodes` on both). Full reasoning in the [decision table](rideops-project.md#decisions-with-the-reason).
