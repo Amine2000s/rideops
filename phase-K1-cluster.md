@@ -19,7 +19,7 @@ Program: [program.html](program.html) · Previous: [phase-K0-containers.md](phas
 ```
 
 ## Checklist
-- [ ] K1.1 – Create the 3 VMs from the golden image (`new-labvm.ps1`)
+- [x] K1.1 – Create the 3 VMs from the golden image (`new-labvm.ps1`)
 - [ ] K1.2 – k3s server on `k8s-cp`
 - [ ] K1.3 – Agents on `k8s-w1`, `k8s-w2` join with the token
 - [ ] K1.4 – `kubectl` on `k8s-dev` with a kubeconfig
@@ -36,6 +36,18 @@ Reuses the Linux Hero clone script: `C:\Users\PC\Documents\linux-learn\scripts\h
 | k8s-w2 | 10.10.0.62 | 2 | 0.75–2 GB | Worker (k3s agent) |
 
 **RAM check before starting (2026-12-22):** 15.4 GB total, only **3.0 GB free**: Chrome 4.7 GB, VS Code 2.2 GB, k8s-dev 2 GB, Linux Hero VMs all off. The script starts a VM with its **maximum** memory (2 GB); Hyper-V refuses to start a VM if that much isn't free. After boot, dynamic memory gives back what Linux doesn't use. → Close Chrome tabs before cloning.
+
+**2026-12-28 check:** 1.8 GB free; Chrome = **101 processes, 8.8 GB**, EA app 1 GB → closed both, then cloned.
+
+**Result (2026-12-28) ✅**
+
+| VM | State | RAM after boot | Check |
+|---|---|---|---|
+| k8s-cp | Running | 1 GB (shrunk from 2) | hostname ✅, eth0 10.10.0.60/24 ✅ |
+| k8s-w1 | Running | 2 GB | hostname ✅, eth0 10.10.0.61/24 ✅ |
+| k8s-w2 | Running | 2 GB | hostname ✅, eth0 10.10.0.62/24 ✅ |
+
+Pre-checks for k3s, all 3 VMs: Ubuntu 24.04.5, kernel 6.8, 2 vCPU, internet OK (get.k3s.io downloads), clock NTP-synchronized ✅ (TLS certificates and the join need correct time). Swap is **on**: fine for k3s (it starts its kubelet with `--fail-swap-on=false`); kubeadm would refuse.
 
 ### Decision: laptop or AKS directly? (2026-12-22)
 Azure will be the **Pluralsight Azure cloud sandbox** (free, AKS up to 3 clusters × 3 nodes, one given resource group, temporary). Even so, **K1 stays on the laptop**: only a self-installed k3s shows the control plane (install, join token, logs, a node dying); AKS hides it. At the end of K1: a 30-minute AKS comparison in the sandbox (`kubectl get nodes` on both). Full reasoning in the [decision table](rideops-project.md#decisions-with-the-reason).
