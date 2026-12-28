@@ -22,7 +22,7 @@ Program: [program.html](program.html) · Previous: [phase-K0-containers.md](phas
 - [x] K1.1 – Create the 3 VMs from the golden image (`new-labvm.ps1`)
 - [x] K1.2 – k3s server on `k8s-cp`
 - [x] K1.3 – Agents on `k8s-w1`, `k8s-w2` join with the token
-- [ ] K1.4 – `kubectl` on `k8s-dev` with a kubeconfig
+- [x] K1.4 – `kubectl` on `k8s-dev` with a kubeconfig
 - [ ] K1.5 – Break it: stop k3s + journalctl, wrong token, stop a worker (time to NotReady)
 
 ## K1.1 – Create the VMs
@@ -96,6 +96,21 @@ What it shows:
 - **DaemonSet in action:** `svclb-traefik` appeared on w1 and w2 by itself the moment they joined (one pod per node, lesson 08 §8).
 - **Existing pods did not move:** coredns, traefik, metrics-server stay on k8s-cp. The scheduler only places **new** pods; Kubernetes never rebalances running ones on its own.
 - Timing: my first `get nodes` showed only w1; w2 joined ~2 min later (the install takes a minute per node).
+
+## K1.4 – kubectl on k8s-dev (2026-12-28) ✅
+
+kubectl v1.37.4 installed from dl.k8s.io with its sha256 check (`sudo install -m 0755 kubectl /usr/local/bin/`).
+
+**Problem:** `ssh server@10.10.0.60 ...` run *from k8s-dev* asked for a password: k8s-dev has no SSH key for k8s-cp (only the Windows host has keys for all VMs).
+**Fix:** copy through the Windows host (Git Bash: it pipes the bytes unchanged; Windows PowerShell 5.1 pipes between programs as text and can change line endings/encoding):
+```bash
+# read the admin kubeconfig on k8s-cp, fix the address, write it on k8s-dev, readable only by its owner
+ssh server@10.10.0.60 'sudo cat /etc/rancher/k3s/k3s.yaml' \
+  | ssh server@10.10.0.69 'mkdir -p ~/.kube && sed "s#https://127.0.0.1:6443#https://10.10.0.60:6443#" > ~/.kube/config && chmod 600 ~/.kube/config'
+```
+Good side effect: the workstation needs **no SSH access to the control plane** at all, only HTTPS to :6443 (same as AKS).
+
+Result: `~/.kube/config` 2954 bytes, mode 600, `server: https://10.10.0.60:6443`; `kubectl get nodes` (no sudo) → k8s-cp, k8s-w1, k8s-w2 Ready.
 
 ### Decision: laptop or AKS directly? (2026-12-22)
 Azure will be the **Pluralsight Azure cloud sandbox** (free, AKS up to 3 clusters × 3 nodes, one given resource group, temporary). Even so, **K1 stays on the laptop**: only a self-installed k3s shows the control plane (install, join token, logs, a node dying); AKS hides it. At the end of K1: a 30-minute AKS comparison in the sandbox (`kubectl get nodes` on both). Full reasoning in the [decision table](rideops-project.md#decisions-with-the-reason).
