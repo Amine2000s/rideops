@@ -112,6 +112,12 @@ Good side effect: the workstation needs **no SSH access to the control plane** a
 
 Result: `~/.kube/config` 2954 bytes, mode 600, `server: https://10.10.0.60:6443`; `kubectl get nodes` (no sudo) → k8s-cp, k8s-w1, k8s-w2 Ready.
 
+Also checked by me on k8s-dev: `kubectl config view` shows the server URL and hides the certificate/key data (`DATA+OMITTED`); one context named `default` (cluster + user + namespace). To do next session: `kubectl config rename-context default lab` (an AKS context joins it in K7).
+
+## ⏸ Stopped here (2026-12-29)
+Next: **K1.5 test 1 – stop the control plane** (`sudo systemctl stop k3s` on k8s-cp → kubectl on k8s-dev refused, containers on workers still running per `crictl ps`, agent logs complain → `systemctl start k3s`). Then test 2: a worker dies (time to NotReady, pods after 5 min), test 3: wrong join token.
+Restart order next session: `Start-VM k8s-cp` → wait ~1 min → `Start-VM k8s-w1, k8s-w2` → `Start-VM k8s-dev`. k3s starts by itself at boot (systemd units are enabled).
+
 ### Decision: laptop or AKS directly? (2026-12-22)
 Azure will be the **Pluralsight Azure cloud sandbox** (free, AKS up to 3 clusters × 3 nodes, one given resource group, temporary). Even so, **K1 stays on the laptop**: only a self-installed k3s shows the control plane (install, join token, logs, a node dying); AKS hides it. At the end of K1: a 30-minute AKS comparison in the sandbox (`kubectl get nodes` on both). Full reasoning in the [decision table](rideops-project.md#decisions-with-the-reason).
 
