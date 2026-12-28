@@ -54,6 +54,14 @@ Azure will be the **Pluralsight Azure cloud sandbox** (free, AKS up to 3 cluster
 
 ## Questions I asked
 
+- **"What do you mean by swap in these VMs?"** (2026-12-28) → Swap = disk used as overflow RAM: when RAM is full the kernel moves idle memory pages to disk (slow) instead of killing a process. Ubuntu created `/swap.img` (2 GB) at install, so every clone has it. Measured on k8s-w1: RAM 640 MB total / 358 MB used, swap 2 GB / 0 used, swappiness 60.
+  ```
+  RAM full ──► with swap: idle pages → /swap.img, process slower but alive
+           └─► without swap: OOM killer → container OOMKilled (exit 137)
+  ```
+  Kubernetes plans memory by requests/limits; swap blurs that (a pod over its limit gets slow instead of cleanly killed; a node thrashes but looks fine). So kubeadm **refuses to start with swap on** (`swapoff -a` is a standard install step); AKS nodes have no swap; recent Kubernetes can use swap only in a controlled mode, off by default. **k3s** runs its kubelet with `--fail-swap-on=false`, so it works.
+  Decision: **keep swap on** in the lab (workers have only 0.75–2 GB; it absorbs startup spikes). For the OOMKilled test in K8, run `sudo swapoff -a` on one worker to behave like AKS.
+
 **"The control plane is hidden in AKS" and "understanding it helps troubleshoot AKS": isn't that contradictory?** (2026-12-22)
 No: **hidden = you can't operate it, not that it stops affecting you.**
 
