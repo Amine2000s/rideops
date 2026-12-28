@@ -75,6 +75,16 @@ Azure will be the **Pluralsight Azure cloud sandbox** (free, AKS up to 3 cluster
 
 ## Questions I asked
 
+- **"What is OOMKilled?"** (2026-12-28) → OOM = Out Of Memory. A container went over its **memory limit**; the **Linux kernel** (not Kubernetes) killed it.
+  ```
+  pod YAML limits.memory: 256Mi ─► kubelet puts the container in a cgroup capped at 256Mi
+  process grows past 256Mi ─► kernel OOM killer sends SIGKILL (can't be caught, no graceful stop)
+  ─► exit code 137 (128 + 9) ─► kubectl describe: Last State Terminated, Reason OOMKilled
+  ─► kubelet restarts it ─► keeps happening = CrashLoopBackOff
+  ```
+  Not the same as the **node** running out of RAM: then the kubelet first **evicts** pods (status Evicted), and if too late the kernel kills whatever it picks. Fix for OOMKilled = raise the limit or fix the leak; fix for node pressure = requests/limits on every pod, bigger/more nodes.
+  Spot it: `kubectl get pods` (RESTARTS climbing), `kubectl describe pod` (Reason: OOMKilled, Exit Code: 137), `kubectl logs --previous` (logs of the killed run). Planned: K2 sets memory limits on every service; K8 triggers one on purpose (with swap off on one worker).
+
 - **"What do you mean by swap in these VMs?"** (2026-12-28) → Swap = disk used as overflow RAM: when RAM is full the kernel moves idle memory pages to disk (slow) instead of killing a process. Ubuntu created `/swap.img` (2 GB) at install, so every clone has it. Measured on k8s-w1: RAM 640 MB total / 358 MB used, swap 2 GB / 0 used, swappiness 60.
   ```
   RAM full ──► with swap: idle pages → /swap.img, process slower but alive
