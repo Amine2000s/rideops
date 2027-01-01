@@ -8,52 +8,11 @@ A Kubernetes platform built and operated end-to-end: **containers → cluster �
 
 ## Target architecture
 
-What this platform looks like when complete — the full Kubernetes ecosystem on Azure:
-
-```mermaid
-graph LR
-    subgraph github["GitHub"]
-        repo["Repository"]
-        gha["GitHub Actions<br/>build · test · push"]
-    end
-
-    repo -->|push| gha
-    gha -->|image| acr
-    repo -->|manifests| argo
-
-    argo["Argo CD<br/>GitOps"]
-    argo -->|deploy| aks
-
-    subgraph azure["Azure — provisioned by Terraform"]
-        acr["ACR<br/>Container Registry"]
-        acr --> aks
-
-        subgraph aks["AKS Cluster"]
-            ingress["Ingress Controller<br/>TLS termination"]
-            ingress --> api["rides-api<br/>Node 22"]
-            ingress --> loc["driver-location<br/>FastAPI"]
-            dispatch["dispatch<br/>worker"]
-            monitoring["VictoriaMetrics · Grafana<br/>VictoriaLogs"]
-            scaling["HPA / KEDA<br/>autoscaling"]
-        end
-
-        pg["PostgreSQL<br/>Flexible Server"]
-        redis["Managed Redis"]
-        kv["Key Vault"]
-    end
-
-    api --> pg
-    api --> redis
-    loc --> redis
-    dispatch --> redis
-    dispatch --> pg
-
-    style github fill:#f0f0f0,stroke:#333,color:#000
-    style azure fill:#dbeafe,stroke:#2563eb,color:#000
-    style aks fill:#eff6ff,stroke:#3b82f6,color:#000
-```
+![RideOps — Azure target architecture](docs/images/k8s-target.png)
 
 > Built first on a **3-node k3s cluster on Hyper-V** to learn the fundamentals — control plane, worker nodes, networking, scheduling — before moving to a managed service. I know what AKS abstracts away because I set it up by hand first.
+
+![RideOps — k3s cluster on Hyper-V](docs/images/k8s-flow.png)
 
 ---
 
@@ -69,23 +28,7 @@ The app exists to give the cluster real traffic to handle. Each service is small
 | PostgreSQL 16 | — | Persistent storage (rides) | Managed in Azure |
 | Redis 7.4 | — | Ride queue (BRPOP) + driver positions (GEO set) — stateless on purpose | Managed in Azure |
 
-```mermaid
-graph LR
-    driver((Driver)) -->|GPS ping| loc["driver-location"]
-    rider((Rider)) -->|request ride| api["rides-api"]
-
-    loc -->|GEOADD| redis_geo["Redis<br/>GEO set"]
-    api -->|INSERT ride| pg["Postgres"]
-    api -->|LPUSH| redis_q["Redis<br/>queue"]
-
-    redis_q -->|BRPOP| dispatch["dispatch"]
-    redis_geo -->|nearest driver| dispatch
-    dispatch -->|UPDATE ride| pg
-
-    style pg fill:#d1fae5,stroke:#059669,color:#000
-    style redis_geo fill:#fef3c7,stroke:#d97706,color:#000
-    style redis_q fill:#fef3c7,stroke:#d97706,color:#000
-```
+> The k3s cluster diagram above shows the full service topology — how rides-api, dispatch, and driver-location connect through PostgreSQL and Redis.
 
 Full flow with diagrams: [lesson 06 — RideOps flow](lessons/06-rideops-flow.md)
 
